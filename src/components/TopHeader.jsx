@@ -5,7 +5,7 @@ import Navbar from './Navbar';
 
 export default function TopHeader() {
   const {
-    onlineCount,
+    totalVotes,
     activeEpisode,
     setActiveTab,
     navigateToAdmin,
@@ -32,7 +32,7 @@ export default function TopHeader() {
 
   if (isCinematic) return null;
 
-  const formattedOnline = new Intl.NumberFormat('id-ID').format(onlineCount);
+  const formattedVotes = new Intl.NumberFormat('id-ID').format(totalVotes || 0);
 
   return (
     <header className="sticky top-0 z-40 bg-[#FFFDF5]/95 backdrop-blur-md border-b-[2.5px] border-[#1E293B]">
@@ -56,7 +56,7 @@ export default function TopHeader() {
               KAMPUS <span className="text-[#2563EB]">KOMEN</span>
             </span>
             <span className="hidden sm:block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-              Crowd-Solving Serial TikTok
+              Serial Interaktif TikTok &amp; YouTube
             </span>
           </div>
         </button>
@@ -64,19 +64,25 @@ export default function TopHeader() {
         {/* Desktop Top Navigation Bar */}
         <Navbar variant="desktop" />
 
-        {/* Live Online Indicator (STEP 1 exact spec) */}
+        {/* Real Vote Counter Badge (0 fake online numbers!) */}
         <div
           className="flex items-center gap-1.5 bg-[#ECFDF5] border-2 border-[#1E293B] rounded-full px-2.5 sm:px-3 py-1 shadow-[2px_2px_0px_#1E293B] shrink-0"
-          title="Jumlah warga kampus online saat ini"
+          title="Jumlah suara nyata yang telah masuk pada episode ini"
         >
           <span className="relative flex h-2.5 w-2.5 shrink-0">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#34D399] opacity-85" />
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#10B981] border border-[#1E293B]" />
+            {totalVotes > 0 && (
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#34D399] opacity-85" />
+            )}
+            <span
+              className={`relative inline-flex rounded-full h-2.5 w-2.5 border border-[#1E293B] ${
+                totalVotes > 0 ? 'bg-[#10B981]' : 'bg-[#FACC15]'
+              }`}
+            />
           </span>
           <span className="text-[10.5px] sm:text-xs font-extrabold text-[#1E293B] whitespace-nowrap">
-            <span className="font-display">LIVE: {formattedOnline}</span>{' '}
-            <span className="hidden xs:inline">Mahasiswa Online</span>
-            <span className="xs:hidden">Online</span>
+            <span className="font-display">{formattedVotes}</span>{' '}
+            <span className="hidden xs:inline">Suara Masuk</span>
+            <span className="xs:hidden">Suara</span>
           </span>
         </div>
       </div>

@@ -65,10 +65,7 @@ export function CampusProvider({ children }) {
   const [isAdminMode, setIsAdminMode] = useState(false);
   const [isCinematic, setIsCinematic] = useState(false);
 
-  // Live online student counter (starts at 1.482, fluctuates naturally every 4 seconds)
-  const [onlineCount, setOnlineCount] = useState(1482);
-
-  // Live countdown timer for active episode (STEP 4)
+  // Live countdown timer for active episode
   const [countdownSeconds, setCountdownSeconds] = useState(
     () => persisted.activeEpisode.countdownSeconds ?? 23 * 3600 + 59 * 60 + 48
   );
@@ -76,8 +73,10 @@ export function CampusProvider({ children }) {
   // 8-second Booster Cooldown ("Kirim Semangat ke Raka! (+1 Dukungan)")
   const [boosterCooldown, setBoosterCooldown] = useState(0);
 
-  // Live Activity Ticker Feed (simulated + real-time user actions, STEP 5)
-  const [liveActivities, setLiveActivities] = useState(INITIAL_LIVE_ACTIVITIES);
+  // Real-only Activity Ticker Feed (starts empty, zero fake simulated notifications!)
+  const [liveActivities, setLiveActivities] = useState(
+    () => persisted.liveActivities || INITIAL_LIVE_ACTIVITIES
+  );
   const [latestActivityTrigger, setLatestActivityTrigger] = useState(0);
 
   // Modals & Interactive Sheets
@@ -92,19 +91,8 @@ export function CampusProvider({ children }) {
 
   // Persist changes to localStorage seamlessly
   useEffect(() => {
-    dataService.saveState(persisted);
-  }, [persisted]);
-
-  // Natural online count fluctuation every 4 seconds (STEP 1)
-  useEffect(() => {
-    const id = setInterval(() => {
-      setOnlineCount((prev) => {
-        const delta = Math.floor(Math.random() * 9) - 4; // -4..+4
-        return Math.max(1420, Math.min(1560, prev + delta));
-      });
-    }, 4000);
-    return () => clearInterval(id);
-  }, []);
+    dataService.saveState({ ...persisted, liveActivities });
+  }, [persisted, liveActivities]);
 
   // Countdown timer tick (1s)
   useEffect(() => {
@@ -471,6 +459,7 @@ export function CampusProvider({ children }) {
       crisisBuildingId,
       targetVotes,
       tiktokUrl,
+      youtubeUrl,
       optionTitles,
     }) => {
       setPersisted((prev) => {
@@ -495,7 +484,10 @@ export function CampusProvider({ children }) {
             crisisBuildingId: nextBuildingId,
             targetVotes: parsedTarget,
             isCompleted: curEp.totalVotes >= parsedTarget,
-            tiktokUrl: (tiktokUrl || '').trim() || curEp.tiktokUrl,
+            tiktokUrl:
+              tiktokUrl !== undefined ? tiktokUrl.trim() : curEp.tiktokUrl,
+            youtubeUrl:
+              youtubeUrl !== undefined ? youtubeUrl.trim() : curEp.youtubeUrl,
             options: nextOptions,
           },
           buildings: prev.buildings.map((b) => ({
@@ -510,7 +502,7 @@ export function CampusProvider({ children }) {
           })),
         };
       });
-      showToast('Konfigurasi episode & lokasi peta berhasil diperbarui!', 'success');
+      showToast('Konfigurasi episode & link TikTok/YouTube berhasil diperbarui!', 'success');
     },
     [showToast]
   );
@@ -647,8 +639,8 @@ export function CampusProvider({ children }) {
     setCountdownSeconds(
       fresh.activeEpisode.countdownSeconds ?? 23 * 3600 + 59 * 60 + 48
     );
-    setLiveActivities(INITIAL_LIVE_ACTIVITIES);
-    showToast('Data demo berhasil di-reset ke Episode 1 awal.', 'info');
+    setLiveActivities([]);
+    showToast('Data berhasil di-reset bersih ke 0 suara (awal Episode 1).', 'info');
   }, [showToast]);
 
   const countdownFormatted = useMemo(
@@ -667,7 +659,6 @@ export function CampusProvider({ children }) {
       madingList: persisted.madingList,
       facultyScores: persisted.facultyScores,
       totalRegistered: persisted.totalRegistered,
-      onlineCount,
       countdownSeconds,
       countdownFormatted,
       boosterCooldown,
@@ -712,7 +703,6 @@ export function CampusProvider({ children }) {
     }),
     [
       persisted,
-      onlineCount,
       countdownSeconds,
       countdownFormatted,
       boosterCooldown,

@@ -167,7 +167,7 @@ export default function MissionPage() {
           {activeEpisode.summary}
         </p>
 
-        {/* Action Pills: TikTok Video Link + 3-Slide Chronology */}
+        {/* Action Pills: TikTok Video Link + YouTube Video Link + 3-Slide Chronology */}
         <div className="flex flex-wrap items-center gap-2">
           <a
             href={activeEpisode.tiktokUrl || 'https://www.tiktok.com/@kampuskomen'}
@@ -176,7 +176,17 @@ export default function MissionPage() {
             className="inline-flex items-center gap-1.5 bg-[#1E293B] hover:bg-slate-800 text-white border-2 border-[#1E293B] rounded-xl px-3.5 py-2 text-xs font-black shadow-[2.5px_2.5px_0px_#FB7185] min-h-[44px] transition-transform active:translate-y-0.5"
           >
             <ExternalLink className="w-3.5 h-3.5 text-[#FACC15]" strokeWidth={2.6} />
-            <span>Tonton Video Episode {activeEpisode.number} di TikTok</span>
+            <span>Tonton di TikTok</span>
+          </a>
+
+          <a
+            href={activeEpisode.youtubeUrl || 'https://www.youtube.com/@kampuskomen'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 bg-[#E11D48] hover:bg-[#BE123C] text-white border-2 border-[#1E293B] rounded-xl px-3.5 py-2 text-xs font-black shadow-[2.5px_2.5px_0px_#1E293B] min-h-[44px] transition-transform active:translate-y-0.5"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-[#FEF08A]" strokeWidth={2.6} />
+            <span>Tonton di YouTube</span>
           </a>
 
           <button

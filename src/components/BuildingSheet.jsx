@@ -20,6 +20,7 @@ export default function BuildingSheet() {
     setSelectedBuildingId,
     setActiveTab,
     activeEpisode,
+    userKtm,
   } = useCampus();
 
   const building = buildings.find((b) => b.id === selectedBuildingId);
@@ -29,9 +30,12 @@ export default function BuildingSheet() {
       {building && (() => {
         const isCrisis = building.status === 'active_crisis';
         const isGkb = building.id === 'gkb';
-        const citizensHere = ONLINE_CITIZENS.filter(
-          (c) => c.zoneId === building.id
-        );
+        const citizensHere = [
+          ...ONLINE_CITIZENS.filter((c) => c.zoneId === building.id),
+          ...(userKtm && building.id === 'gkb'
+            ? [{ id: 'self', username: userKtm.username, faculty: 'Warga Terdaftar' }]
+            : []),
+        ];
 
         return (
           <div className="fixed inset-0 z-50 flex items-end justify-center">
@@ -114,15 +118,15 @@ export default function BuildingSheet() {
                 </button>
               </div>
 
-              {/* Active Students Counter */}
+              {/* Honest Zone Presence Info (0 fake student counts!) */}
               <div className="mt-4 p-3.5 rounded-2xl bg-white border-2 border-[#1E293B] shadow-[2.5px_2.5px_0px_#1E293B] space-y-2.5">
                 <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#1E293B]">
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#34D399] opacity-80" />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#10B981] border border-[#1E293B]" />
+                  <Users className="w-4 h-4 text-[#2563EB] shrink-0" strokeWidth={2.5} />
+                  <span>
+                    {citizensHere.length > 0
+                      ? `${citizensHere.length} Warga terdaftar di zona ini`
+                      : 'Belum ada warga terdaftar di zona ini — cetak KTM agar avatarmu tampil!'}
                   </span>
-                  <Users className="w-4 h-4 text-[#2563EB]" strokeWidth={2.5} />
-                  <span>{building.crowdCount} Mahasiswa aktif di zona ini</span>
                 </div>
 
                 {citizensHere.length > 0 && (

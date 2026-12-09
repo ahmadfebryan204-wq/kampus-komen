@@ -108,7 +108,7 @@ export default function KtmPage() {
     e.preventDefault();
     const cleaned = formUsername.trim().replace(/^@+/, '');
     if (cleaned.length < 2) {
-      setFormError('Masukkan username TikTok / panggilan minimal 2 karakter!');
+      setFormError('Masukkan username sosmed (TikTok / YouTube) atau panggilan minimal 2 karakter!');
       return;
     }
     const ok = saveUserKtm({
@@ -172,7 +172,7 @@ export default function KtmPage() {
               </h1>
               <p className="text-xs sm:text-sm font-semibold text-slate-600">
                 Tanpa email &amp; tanpa password! Pilih kubu fakultasmu, cetak NIM resmi{' '}
-                <span className="font-mono font-bold text-[#1E293B]">2026-KK-XXXX</span>, lalu simpan PNG buat pamer di TikTok/IG Story.
+                <span className="font-mono font-bold text-[#1E293B]">2026-KK-XXXX</span>, lalu simpan PNG buat pamer di TikTok, YouTube, atau IG Story.
               </p>
             </div>
             <button
@@ -250,7 +250,7 @@ export default function KtmPage() {
                 htmlFor="ktm-inline-username"
                 className="block text-xs font-black uppercase tracking-wide text-[#1E293B]"
               >
-                1. Username TikTok / Panggilan
+                1. Username TikTok / YouTube / Panggilan
               </label>
               <div className="relative flex items-center">
                 <span className="absolute left-3.5 font-display font-bold text-base text-slate-500">
@@ -632,7 +632,7 @@ export default function KtmPage() {
                   htmlFor="edit-ktm-username"
                   className="block text-xs font-black uppercase text-[#1E293B]"
                 >
-                  Username TikTok / Panggilan
+                  Username TikTok / YouTube / Panggilan
                 </label>
                 <div className="relative flex items-center">
                   <span className="absolute left-3.5 font-display font-bold text-slate-500">

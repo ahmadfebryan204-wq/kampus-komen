@@ -330,7 +330,9 @@ export default function MapPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-white border-b-2 border-[#1E293B] text-[11px] font-extrabold text-[#1E293B]">
           <span className="inline-flex items-center gap-1.5">
             <Move className="w-3.5 h-3.5 text-[#2563EB]" strokeWidth={2.5} />
-            Geser peta, tap gedung atau salah satu dari {allCitizens.length} avatar warga!
+            {allCitizens.length > 0
+              ? 'Geser peta, tap gedung, atau klik avatarmu di peta kampus!'
+              : 'Geser peta & tap salah satu dari 6 gedung untuk melihat situasi kampus!'}
           </span>
           {!userKtm && (
             <button
@@ -676,9 +678,8 @@ export default function MapPage() {
                     >
                       <span>{b.emoji}</span>
                       <span>{b.shortLabel}</span>
-                      <span className="text-[10px] font-mono text-slate-500 inline-flex items-center gap-0.5">
-                        <Users className="w-3 h-3" />
-                        {b.crowdCount}
+                      <span className="text-[10px] font-mono text-slate-500">
+                        {b.zoneCode}
                       </span>
                     </button>
                   </div>
@@ -865,7 +866,7 @@ export default function MapPage() {
                 </p>
 
                 <div className="mt-3 pt-2 border-t border-slate-200 flex items-center justify-between text-xs font-extrabold">
-                  <span className="text-slate-600">👥 {b.crowdCount} mahasiswa</span>
+                  <span className="text-slate-600">📍 {b.shortLabel}</span>
                   <span className="inline-flex items-center gap-1 text-[#2563EB]">
                     {isCrisis ? 'Masuk Kelas' : 'Detail'}
                     <ArrowRight className="w-3.5 h-3.5" />

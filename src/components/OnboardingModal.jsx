@@ -28,13 +28,13 @@ export default function OnboardingModal() {
     FACULTIES.find((f) => f.id === facultyId) || FACULTIES[0];
   const displayHandle = username.trim()
     ? `@${username.trim().replace(/^@+/, '').replace(/\s+/g, '_')}`
-    : '@namamu_tiktok';
+    : '@username_kamu';
 
   const handleSubmit = (e) => {
     e.preventDefault();
     const cleaned = username.trim().replace(/^@+/, '');
     if (cleaned.length < 2) {
-      setError('Isi username TikTok / panggilan minimal 2 karakter ya!');
+      setError('Isi username sosmed (TikTok / YouTube) atau panggilan minimal 2 karakter ya!');
       return;
     }
     const ok = saveUserKtm({
@@ -154,7 +154,7 @@ export default function OnboardingModal() {
                   htmlFor="onboarding-username"
                   className="block text-xs font-black uppercase tracking-wide text-[#1E293B]"
                 >
-                  1. Username TikTok / Panggilan
+                  1. Username TikTok / YouTube / Panggilan
                 </label>
                 <div className="relative flex items-center">
                   <span className="absolute left-3.5 font-display font-bold text-base text-slate-500 select-none">

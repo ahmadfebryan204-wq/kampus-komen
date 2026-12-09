@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Kampus Komen — Web aplikasi komunitas interaktif berlatar kampus untuk penonton serial animasi TikTok.",
+  "description": "Kampus Komen — Web aplikasi komunitas interaktif berlatar kampus untuk penonton serial animasi TikTok & YouTube.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

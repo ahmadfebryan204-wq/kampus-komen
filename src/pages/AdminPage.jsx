@@ -35,7 +35,7 @@ import AvatarIllustration from '../components/AvatarIllustration';
 const ADMIN_TABS = [
   {
     id: 'record',
-    label: 'Mode Rekam TikTok (Resolusi Video 2)',
+    label: 'Mode Rekam 9:16 (TikTok & YouTube)',
     shortLabel: 'Mode Rekam (9:16)',
     icon: Clapperboard,
   },
@@ -100,12 +100,11 @@ function CinematicRecordingScreen({ onClose }) {
   const [displayedVotes, setDisplayedVotes] = useState(votesAt85);
 
   const sortedOptions = useMemo(() => {
-    const total =
-      activeEpisode.options.reduce((s, o) => s + o.votes, 0) || 1;
+    const total = activeEpisode.options.reduce((s, o) => s + o.votes, 0);
     return [...activeEpisode.options]
       .map((o) => ({
         ...o,
-        pct: Math.round((o.votes / total) * 100),
+        pct: total > 0 ? Math.round((o.votes / total) * 100) : 0,
       }))
       .sort((a, b) => b.votes - a.votes);
   }, [activeEpisode.options]);
@@ -115,12 +114,12 @@ function CinematicRecordingScreen({ onClose }) {
   const topFaculty = useMemo(() => {
     const list = FACULTIES.map((f) => ({
       ...f,
-      score: facultyScores[f.id] ?? f.initialVotes,
+      score: facultyScores[f.id] ?? 0,
     })).sort((a, b) => b.score - a.score);
-    const total = list.reduce((s, f) => s + f.score, 0) || 1;
+    const total = list.reduce((s, f) => s + f.score, 0);
     return {
       ...list[0],
-      pct: Math.round((list[0].score / total) * 1000) / 10,
+      pct: total > 0 ? Math.round((list[0].score / total) * 1000) / 10 : 0,
     };
   }, [facultyScores]);
 
@@ -437,55 +436,63 @@ function CinematicRecordingScreen({ onClose }) {
 
                 {/* 2 Pinned Sticky Notes Mading */}
                 <div className="space-y-2">
-                  {spotlightNotes.map((note, idx) => {
-                    const fac =
-                      FACULTIES.find((f) => f.id === note.facultyId) ||
-                      FACULTIES[0];
-                    return (
-                      <div
-                        key={note.id}
-                        style={{
-                          backgroundColor:
-                            idx === 0 ? '#BAE6FD' : '#FBCFE8',
-                        }}
-                        className="rounded-2xl border-[2.5px] border-[#1E293B] shadow-[3px_3px_0px_#1E293B] p-3 space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-8 h-8 rounded-full border-2 border-[#1E293B] overflow-hidden shrink-0">
-                              <AvatarIllustration
-                                avatarId={note.avatarId}
-                                bgColor={note.avatarBg}
-                                rounded="40"
-                              />
+                  {spotlightNotes.length === 0 ? (
+                    <div className="rounded-2xl border-[2.5px] border-[#1E293B] bg-white p-3.5 text-center">
+                      <p className="font-display font-bold text-xs text-[#1E293B]">
+                        Belum ada catatan Mading yang masuk / di-pin untuk episode ini.
+                      </p>
+                    </div>
+                  ) : (
+                    spotlightNotes.map((note, idx) => {
+                      const fac =
+                        FACULTIES.find((f) => f.id === note.facultyId) ||
+                        FACULTIES[0];
+                      return (
+                        <div
+                          key={note.id}
+                          style={{
+                            backgroundColor:
+                              idx === 0 ? '#BAE6FD' : '#FBCFE8',
+                          }}
+                          className="rounded-2xl border-[2.5px] border-[#1E293B] shadow-[3px_3px_0px_#1E293B] p-3 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="w-8 h-8 rounded-full border-2 border-[#1E293B] overflow-hidden shrink-0">
+                                <AvatarIllustration
+                                  avatarId={note.avatarId}
+                                  bgColor={note.avatarBg}
+                                  rounded="40"
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-display font-bold text-xs text-[#1E293B] truncate">
+                                  {note.username}
+                                </p>
+                                <span
+                                  style={{
+                                    backgroundColor: fac.color,
+                                    color: fac.badgeText,
+                                  }}
+                                  className="inline-block text-[9px] font-black px-1.5 py-0.2 rounded-full border border-[#1E293B]"
+                                >
+                                  {fac.shortName}
+                                </span>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="font-display font-bold text-xs text-[#1E293B] truncate">
-                                {note.username}
-                              </p>
-                              <span
-                                style={{
-                                  backgroundColor: fac.color,
-                                  color: fac.badgeText,
-                                }}
-                                className="inline-block text-[9px] font-black px-1.5 py-0.2 rounded-full border border-[#1E293B]"
-                              >
-                                {fac.shortName}
-                              </span>
-                            </div>
+
+                            <span className="bg-[#1E293B] text-[#FACC15] text-[9px] font-black uppercase px-2 py-0.5 rounded-full shrink-0">
+                              MASUK VIDEO!
+                            </span>
                           </div>
 
-                          <span className="bg-[#1E293B] text-[#FACC15] text-[9px] font-black uppercase px-2 py-0.5 rounded-full shrink-0">
-                            MASUK VIDEO!
-                          </span>
+                          <p className="text-xs font-bold text-[#1E293B] leading-snug line-clamp-3">
+                            &ldquo;{note.content}&rdquo;
+                          </p>
                         </div>
-
-                        <p className="text-xs font-bold text-[#1E293B] leading-snug line-clamp-3">
-                          &ldquo;{note.content}&rdquo;
-                        </p>
-                      </div>
-                    );
-                  })}
+                      );
+                    })
+                  )}
                 </div>
               </motion.div>
             )}
@@ -571,6 +578,9 @@ export default function AdminPage() {
   const [epTiktokUrl, setEpTiktokUrl] = useState(
     activeEpisode.tiktokUrl || 'https://www.tiktok.com/@kampuskomen'
   );
+  const [epYoutubeUrl, setEpYoutubeUrl] = useState(
+    activeEpisode.youtubeUrl || 'https://www.youtube.com/@kampuskomen'
+  );
   const [optAText, setOptAText] = useState(
     activeEpisode.options[0]?.title || ''
   );
@@ -588,6 +598,9 @@ export default function AdminPage() {
     setEpTarget(activeEpisode.targetVotes);
     setEpTiktokUrl(
       activeEpisode.tiktokUrl || 'https://www.tiktok.com/@kampuskomen'
+    );
+    setEpYoutubeUrl(
+      activeEpisode.youtubeUrl || 'https://www.youtube.com/@kampuskomen'
     );
     setOptAText(activeEpisode.options[0]?.title || '');
     setOptBText(activeEpisode.options[1]?.title || '');
@@ -613,6 +626,7 @@ export default function AdminPage() {
       crisisBuildingId: epBuildingId,
       targetVotes: epTarget,
       tiktokUrl: epTiktokUrl,
+      youtubeUrl: epYoutubeUrl,
       optionTitles: [optAText, optBText, optCText],
     });
   };
@@ -647,7 +661,7 @@ export default function AdminPage() {
           </div>
 
           <p className="text-xs font-semibold text-slate-600 leading-relaxed">
-            Masukkan PIN Kreator untuk membuka Layar Rekam TikTok 9:16, preset perpindahan Episode 2, dan moderasi Mading.
+            Masukkan PIN Kreator untuk membuka Layar Rekam 9:16 (TikTok &amp; YouTube Shorts), preset perpindahan Episode 2, dan moderasi Mading.
           </p>
 
           <div className="space-y-1.5">
@@ -713,7 +727,7 @@ export default function AdminPage() {
             </span>
           </div>
           <h1 className="font-display font-bold text-xl sm:text-2xl text-[#FACC15]">
-            Dashboard Produksi Konten TikTok — {activeEpisode.pillLabel}
+            Dashboard Produksi Konten (TikTok &amp; YouTube) — {activeEpisode.pillLabel}
           </h1>
         </div>
 
@@ -766,7 +780,7 @@ export default function AdminPage() {
               INTRO VIDEO 2 (00–12 DETIK)
             </span>
             <h2 className="font-display font-bold text-xl sm:text-2xl text-[#1E293B]">
-              Mode Rekam TikTok — Layar Bersih Vertikal 9:16
+              Mode Rekam 9:16 — TikTok &amp; YouTube Shorts
             </h2>
             <p className="text-xs sm:text-sm font-semibold text-slate-700 leading-relaxed">
               Membuka kanvas vertikal 9:16 bersih tanpa tombol admin. Siapkan perekam layar (OBS / HP), lalu tekan tombol angka di keyboard sesuai irama Voiceover Video 2!
@@ -930,7 +944,7 @@ export default function AdminPage() {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label
                   htmlFor="ep-building-select"
@@ -982,6 +996,22 @@ export default function AdminPage() {
                   type="url"
                   value={epTiktokUrl}
                   onChange={(e) => setEpTiktokUrl(e.target.value)}
+                  className="comic-input min-h-[44px]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="ep-youtube-input"
+                  className="block text-xs font-black uppercase text-[#1E293B]"
+                >
+                  Link Video YouTube
+                </label>
+                <input
+                  id="ep-youtube-input"
+                  type="url"
+                  value={epYoutubeUrl}
+                  onChange={(e) => setEpYoutubeUrl(e.target.value)}
                   className="comic-input min-h-[44px]"
                 />
               </div>
@@ -1060,7 +1090,17 @@ export default function AdminPage() {
           </div>
 
           <div className="space-y-2.5">
-            {madingList.map((note) => {
+            {madingList.length === 0 ? (
+              <div className="p-6 text-center rounded-2xl border-2 border-[#1E293B] bg-[#FFFDF5]">
+                <p className="font-display font-bold text-sm text-[#1E293B]">
+                  Belum ada catatan Mading dari pengunjung saat ini.
+                </p>
+                <p className="text-xs font-semibold text-slate-500 mt-1">
+                  Catatan yang ditempel pengunjung akan muncul di sini untuk kamu Pin ke Video atau Hapus.
+                </p>
+              </div>
+            ) : (
+              madingList.map((note) => {
               const fac =
                 FACULTIES.find((f) => f.id === note.facultyId) || FACULTIES[0];
               return (
@@ -1136,7 +1176,8 @@ export default function AdminPage() {
                   </div>
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </section>
       )}

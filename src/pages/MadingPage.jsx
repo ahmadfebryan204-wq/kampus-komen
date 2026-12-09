@@ -208,10 +208,12 @@ export default function MadingPage() {
         {filteredNotes.length === 0 ? (
           <div className="p-8 text-center bg-white rounded-2xl border-2 border-[#1E293B]">
             <p className="font-display font-bold text-base text-[#1E293B]">
-              Belum ada catatan yang di-pin kreator saat ini.
+              {filter === 'dipin'
+                ? 'Belum ada catatan yang di-pin kreator saat ini.'
+                : 'Papan Mading masih kosong — belum ada catatan yang ditempel.'}
             </p>
             <p className="text-xs font-semibold text-slate-600 mt-1">
-              Tulis komentar paling kocak biar dipilih masuk Video Episode 2!
+              Jadilah mahasiswa pertama yang menulis saran kocak buat Raka biar dipilih masuk Video Episode 2 di TikTok &amp; YouTube!
             </p>
           </div>
         ) : (

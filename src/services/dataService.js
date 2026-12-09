@@ -1,13 +1,15 @@
 /**
  * src/services/dataService.js
- * Layer data terpisah (Mock Data + localStorage) sesuai STEP 0 & STEP 1 Blueprint.
- * 100% siap migrasi ke Supabase Realtime di STEP 6 tanpa ubah komponen UI.
+ * Layer data produksi bersih (0 dummy vote, 0 notifikasi palsu) untuk peluncuran publik
+ * serial animasi interaktif Kampus Komen di TikTok & YouTube.
+ * Siap migrasi ke Supabase Realtime kapan saja tanpa ubah komponen UI.
  */
 
 import { SUPABASE_CONFIG, isSupabaseConfigured } from '../lib/supabaseClient';
 
-const STORAGE_KEY = 'kampus_komen_bp_v1';
-const KTM_STORAGE_KEY = 'kampus_komen_ktm_v1';
+const LEGACY_STORAGE_KEY = 'kampus_komen_bp_v1';
+const STORAGE_KEY = 'kampus_komen_live_v2';
+const KTM_STORAGE_KEY = 'kampus_komen_ktm_v2';
 
 export { SUPABASE_CONFIG, isSupabaseConfigured };
 
@@ -16,67 +18,67 @@ export const FACULTIES = [
     id: 'teknik',
     name: 'Teknik',
     shortName: 'Teknik',
-    color: '#F97316', // Oranye
+    color: '#F97316',
     lightBg: '#FFEDD5',
     badgeText: '#FFFFFF',
     icon: '⚙️',
     motto: 'Solidaritas & Kabel Cadangan!',
-    initialVotes: 845,
+    initialVotes: 0,
   },
   {
     id: 'ilkom',
     name: 'Ilmu Komputer',
     shortName: 'Ilmu Komputer',
-    color: '#2563EB', // Biru
+    color: '#2563EB',
     lightBg: '#DBEAFE',
     badgeText: '#FFFFFF',
     icon: '💻',
     motto: 'Anti Panik Layar No Signal!',
-    initialVotes: 790,
+    initialVotes: 0,
   },
   {
     id: 'feb',
     name: 'Ekonomi & Bisnis',
     shortName: 'Ekonomi & Bisnis',
-    color: '#EAB308', // Kuning
+    color: '#EAB308',
     lightBg: '#FEF9C3',
     badgeText: '#1E293B',
     icon: '📈',
     motto: 'Cuan & Diplomasi Kantin!',
-    initialVotes: 655,
+    initialVotes: 0,
   },
   {
     id: 'fkip',
     name: 'Keguruan & Pendidikan',
     shortName: 'Keguruan & Pendidikan',
-    color: '#10B981', // Hijau
+    color: '#10B981',
     lightBg: '#D1FAE5',
     badgeText: '#FFFFFF',
     icon: '📚',
     motto: 'Sabar Menghadapi Dosen Killer!',
-    initialVotes: 510,
+    initialVotes: 0,
   },
   {
     id: 'fsrd',
     name: 'Seni & Desain',
     shortName: 'Seni & Desain',
-    color: '#9333EA', // Ungu
+    color: '#9333EA',
     lightBg: '#F3E8FF',
     badgeText: '#FFFFFF',
     icon: '🎨',
     motto: 'Estetik Walau Begadang UAS!',
-    initialVotes: 545,
+    initialVotes: 0,
   },
   {
     id: 'hukum',
     name: 'Hukum & Sosial',
     shortName: 'Hukum & Sosial',
-    color: '#EF4444', // Merah
+    color: '#EF4444',
     lightBg: '#FEE2E2',
     badgeText: '#FFFFFF',
     icon: '⚖️',
     motto: 'Siap Nego Pak Hendra!',
-    initialVotes: 495,
+    initialVotes: 0,
   },
 ];
 
@@ -99,11 +101,11 @@ export const AVATAR_BG_PALETTE = [
 ];
 
 export const INITIAL_FACULTY_SCORES = Object.fromEntries(
-  FACULTIES.map((f) => [f.id, f.initialVotes])
+  FACULTIES.map((f) => [f.id, 0])
 );
 
 /**
- * Menghitung Pangkat Kontribusi dinamis (STEP 3 Blueprint):
+ * Menghitung Pangkat Kontribusi dinamis:
  * - Belum vote: "Maba Nyasar"
  * - Sudah vote 1x: "Penyelamat Presentasi"
  * - Vote + Mading: "Aktivis Kampus Elite"
@@ -118,37 +120,32 @@ export function getStudentRank(userKtm) {
       label: 'Aktivis Kampus Elite',
       emoji: '👑',
       bgHex: '#34D399',
-      textHex: '#1E293B',
       progress: 100,
-      hint: 'Pangkat tertinggi aktif! Kamu sudah vote misi & bersuara di Mading.',
+      hint: 'Pangkat tertinggi tercapai! Kamu warga teladan Kampus Komen.',
     };
   }
-
   if (hasVoted) {
     return {
       level: 2,
       label: 'Penyelamat Presentasi',
       emoji: '⚡',
       bgHex: '#38BDF8',
-      textHex: '#1E293B',
-      progress: 65,
-      hint: 'Tulis 1 komentar di Mading untuk naik jadi "Aktivis Kampus Elite"!',
+      progress: 66,
+      hint: 'Tulis 1 saran di Mading Kampus untuk naik ke pangkat Aktivis Kampus Elite!',
     };
   }
-
   return {
     level: 1,
     label: 'Maba Nyasar',
     emoji: '🌱',
     bgHex: '#FACC15',
-    textHex: '#1E293B',
-    progress: 22,
-    hint: 'Ikut Vote di Episode 1 untuk naik jadi "Penyelamat Presentasi"!',
+    progress: 33,
+    hint: 'Ikut voting solusi Episode 1 untuk naik ke pangkat Penyelamat Presentasi!',
   };
 }
 
 /**
- * 6 Gedung / Zona Kampus (Koordinat ruang SVG 1000 x 660)
+ * 6 Gedung / Zona Kampus (Koordinat ruang SVG 1000 x 660) — tanpa angka pengunjung palsu!
  */
 export const INITIAL_BUILDINGS = [
   {
@@ -161,10 +158,10 @@ export const INITIAL_BUILDINGS = [
     upcomingLabel: null,
     mapPos: { x: 195, y: 505 },
     pinPos: { x: 195, y: 422 },
-    crowdCount: 184,
+    crowdCount: 0,
     description:
-      'Lokasi pembuka Video 1! Pagi terlihat damai sambil dengar burung berkicau, padahal di sini juga tempat mahasiswa telat mendadak jadi paling ramah sedunia menyapa Pak Satpam biar lolos tanpa ditanya KTM.',
-    alertBubble: 'Antrean masuk pagi rame!',
+      'Lokasi pembuka Episode 1! Pagi terlihat damai sambil dengar burung berkicau, tempat mahasiswa menyapa Pak Bambang Satpam sebelum masuk kampus.',
+    alertBubble: 'Pos Satpam & Gerbang Utama',
   },
   {
     id: 'gkb',
@@ -172,16 +169,16 @@ export const INITIAL_BUILDINGS = [
     shortLabel: 'Gedung GKB (Lt. 2)',
     zoneCode: 'ZONA 02',
     emoji: '🏛️',
-    status: 'active_crisis', // ZONA MASALAH AKTIF EPISODE 1
+    status: 'active_crisis',
     upcomingLabel: null,
     mapPos: { x: 500, y: 185 },
     pinPos: { x: 500, y: 66 },
-    crowdCount: 412,
+    crowdCount: 0,
     description:
-      'Gedung paling ikonik yang lift-nya selalu penuh tepat pukul 07.59. Lantai 2 hari ini resmi berubah menjadi zona perang presentasi UAS gara-gara ulah Doni yang ceroboh!',
+      'Gedung paling ikonik yang lift-nya selalu penuh tepat pukul 07.59. Lantai 2 hari ini berubah menjadi zona darurat presentasi UAS gara-gara ulah Doni yang ceroboh!',
     alertBubble: 'DARURAT! Kabel Proyektor Patah!',
     crisisSummary:
-      'Doni tersandung kabel proyektor saat persiapan presentasi UAS bersama Raka! Ujung port HDMI patah, remote terpental masuk kolong lemari terkunci, layar langsung biru "NO SIGNAL", sementara Pak Hendra (Dosen Killer) tinggal 10 langkah dari pintu kelas!',
+      'Doni tersandung kabel proyektor saat persiapan presentasi UAS bersama Raka! Ujung port HDMI patah, remote terpental masuk kolong lemari terkunci, layar langsung biru "NO SIGNAL", sementara Pak Hendra (Dosen Killer) sudah di depan pintu kelas!',
   },
   {
     id: 'kantin',
@@ -193,9 +190,9 @@ export const INITIAL_BUILDINGS = [
     upcomingLabel: 'Episode 2: Segera',
     mapPos: { x: 810, y: 205 },
     pinPos: { x: 810, y: 92 },
-    crowdCount: 268,
+    crowdCount: 0,
     description:
-      'Markas besar es teh jumbo, gorengan hangat, dan gosip satu angkatan. Ibu Penjaga Kantin terkenal punya gantungan kunci keramat + remote universal di laci rahasia. (Rumor: dapur mulai berasap menuju Episode 2!)',
+      'Markas besar es teh jumbo, bakso hangat, dan gosip satu angkatan. Bu Sari terkenal punya gantungan kunci serep keramat + remote universal di laci rahasia.',
     alertBubble: 'DARURAT! Nasi Habis & Kompor Macet!',
     crisisSummary:
       'Antrean mahasiswa kelaparan mengular parah, asap mengepul dari dapur, dan papan "NASI HABIS, KOMPOR MACET!" jatuh ke lantai!',
@@ -210,9 +207,9 @@ export const INITIAL_BUILDINGS = [
     upcomingLabel: null,
     mapPos: { x: 190, y: 205 },
     pinPos: { x: 190, y: 92 },
-    crowdCount: 162,
+    crowdCount: 0,
     description:
-      'Zona AC paling dingin se-kampus! 20% mahasiswa beneran baca referensi jurnal, 30% rebutan stopkontak laptop, dan 50% sisanya tidur siang estetik berbantal tas ransel.',
+      'Zona AC paling dingin se-kampus! 20% mahasiswa beneran baca referensi jurnal, 30% rebutan stopkontak laptop, dan 50% sisanya istirahat berbantal tas ransel.',
     alertBubble: 'AC Perpustakaan mati total!',
   },
   {
@@ -225,9 +222,9 @@ export const INITIAL_BUILDINGS = [
     upcomingLabel: null,
     mapPos: { x: 508, y: 505 },
     pinPos: { x: 508, y: 416 },
-    crowdCount: 248,
+    crowdCount: 0,
     description:
-      'Arena main Tetris level dewa versi dunia nyata. Masuk bawa motor matic spion normal, pulang-pulang spion bisa menghadap masa depan saking rapetnya barisan parkir.',
+      'Arena main Tetris level dewa versi dunia nyata. Masuk bawa motor matic spion normal, pulang-pulang spion bisa menghadap masa depan saking rapatnya barisan parkir.',
     alertBubble: 'Parkiran terkunci 3 lapis!',
   },
   {
@@ -240,46 +237,26 @@ export const INITIAL_BUILDINGS = [
     upcomingLabel: null,
     mapPos: { x: 812, y: 495 },
     pinPos: { x: 812, y: 412 },
-    crowdCount: 208,
+    crowdCount: 0,
     description:
-      'Markas mahasiswa kura-kura (kuliah-rapat-kuliah-rapat) sekaligus tongkrongan anak Teknik di gedung sebelah yang tas perkakasnya selalu sedia kabel HDMI 5 meter, obeng, dan lakban hitam.',
+      'Markas mahasiswa aktif organisasi sekaligus tongkrongan Dina & anak Teknik di gedung sebelah yang tas perkakasnya selalu sedia kabel HDMI 5 meter dan obeng darurat.',
     alertBubble: 'Jadwal lapangan bentrok 3 UKM!',
   },
 ];
 
 /**
- * 20 Dummy Warga Kampus Online di Peta (STEP 1 & STEP 2 Blueprint)
+ * Daftar warga online awal kosong (0 akun palsu!).
+ * Hanya avatar mahasiswa sungguhan yang mendaftar KTM yang akan muncul sebagai warga di peta.
  */
-export const ONLINE_CITIZENS = [
-  { id: 'c-1', username: '@raka_utama', faculty: 'Ilmu Komputer', facultyId: 'ilkom', avatarId: 'hoodie', bg: '#FB7185', zoneId: 'gkb', x: 422, y: 256, status: 'Tolongin aku sebelum Pak Hendra masuk! 😭' },
-  { id: 'c-2', username: '@doni_panik', faculty: 'Ilmu Komputer', facultyId: 'ilkom', avatarId: 'santai', bg: '#FED7AA', zoneId: 'gkb', x: 582, y: 252, status: 'Maaf Raka, kakiku kesangkut kabel!!' },
-  { id: 'c-3', username: '@dina_teknik', faculty: 'Teknik', facultyId: 'teknik', avatarId: 'kacamata', bg: '#38BDF8', zoneId: 'gkb', x: 374, y: 174, status: 'Lagi bantu vote Opsi A!' },
-  { id: 'c-4', username: '@bima_mesin', faculty: 'Teknik', facultyId: 'teknik', avatarId: 'topi', bg: '#FACC15', zoneId: 'gkb', x: 632, y: 186, status: 'Bawa kabel HDMI 5 meter dari bengkel!' },
-  { id: 'c-5', username: '@fajar_FEB', faculty: 'Ekonomi & Bisnis', facultyId: 'feb', avatarId: 'headphone', bg: '#34D399', zoneId: 'kantin', x: 720, y: 266, status: 'Lagi tanya kunci serep ke Bu Kantin!' },
-  { id: 'c-6', username: '@salsa_hukum', faculty: 'Hukum & Sosial', facultyId: 'hukum', avatarId: 'bob', bg: '#E9D5FF', zoneId: 'gkb', x: 472, y: 294, status: 'Siap nego Pak Hendra di depan pintu!' },
-  { id: 'c-7', username: '@nadia_dkv', faculty: 'Seni & Desain', facultyId: 'fsrd', avatarId: 'bob', bg: '#FB7185', zoneId: 'perpus', x: 118, y: 274, status: 'Tim Opsi C! Pura-pura mati lampu 😂' },
-  { id: 'c-8', username: '@reza_ti', faculty: 'Teknik', facultyId: 'teknik', avatarId: 'hoodie', bg: '#FACC15', zoneId: 'ukm', x: 724, y: 452, status: 'Anak Teknik siap lari ke GKB!' },
-  { id: 'c-9', username: '@putri_fkip', faculty: 'Keguruan & Pendidikan', facultyId: 'fkip', avatarId: 'kacamata', bg: '#34D399', zoneId: 'perpus', x: 278, y: 266, status: 'Lagi bantu vote Opsi B!' },
-  { id: 'c-10', username: '@kevin_code', faculty: 'Ilmu Komputer', facultyId: 'ilkom', avatarId: 'headphone', bg: '#38BDF8', zoneId: 'gerbang', x: 122, y: 474, status: 'Baru nyampe gerbang, ada rame apa nih?' },
-  { id: 'c-11', username: '@siti_feb', faculty: 'Ekonomi & Bisnis', facultyId: 'feb', avatarId: 'bob', bg: '#FACC15', zoneId: 'kantin', x: 896, y: 280, status: 'Antre es teh sambil vote Opsi B!' },
-  { id: 'c-12', username: '@gilang_hukum', faculty: 'Hukum & Sosial', facultyId: 'hukum', avatarId: 'topi', bg: '#FB7185', zoneId: 'parkiran', x: 422, y: 468, status: 'Lapor! Parkiran aman terkendali.' },
-  { id: 'c-13', username: '@tasya_art', faculty: 'Seni & Desain', facultyId: 'fsrd', avatarId: 'headphone', bg: '#E9D5FF', zoneId: 'kantin', x: 742, y: 136, status: 'Kok dapur kantin mulai ngebul ya?' },
-  { id: 'c-14', username: '@arif_elktro', faculty: 'Teknik', facultyId: 'teknik', avatarId: 'kacamata', bg: '#FED7AA', zoneId: 'ukm', x: 894, y: 446, status: 'MCB koridor jangan dijepret woy!' },
-  { id: 'c-15', username: '@maya_edu', faculty: 'Keguruan & Pendidikan', facultyId: 'fkip', avatarId: 'santai', bg: '#34D399', zoneId: 'gerbang', x: 294, y: 552, status: 'Tadi lihat Pak Hendra lewat lorong!' },
-  { id: 'c-16', username: '@dimas_cuan', faculty: 'Ekonomi & Bisnis', facultyId: 'feb', avatarId: 'topi', bg: '#FACC15', zoneId: 'parkiran', x: 598, y: 568, status: 'Lagi bantu vote Opsi B!' },
-  { id: 'c-17', username: '@raka_fans', faculty: 'Seni & Desain', facultyId: 'fsrd', avatarId: 'hoodie', bg: '#E9D5FF', zoneId: 'gkb', x: 544, y: 298, status: 'Baru kirim semangat ke Raka!' },
-  { id: 'c-18', username: '@vina_sosial', faculty: 'Hukum & Sosial', facultyId: 'hukum', avatarId: 'bob', bg: '#FB7185', zoneId: 'ukm', x: 760, y: 574, status: 'Abis nempel komentar di Mading!' },
-  { id: 'c-19', username: '@yoga_if', faculty: 'Ilmu Komputer', facultyId: 'ilkom', avatarId: 'kacamata', bg: '#38BDF8', zoneId: 'perpus', x: 242, y: 132, status: 'Nugas sambil pantau voting live!' },
-  { id: 'c-20', username: '@aldo_maba', faculty: 'Teknik', facultyId: 'teknik', avatarId: 'santai', bg: '#34D399', zoneId: 'parkiran', x: 392, y: 368, status: 'Nongkrong di Plaza Kampus!' },
-];
+export const ONLINE_CITIZENS = [];
 
 /**
- * 3-Slide Kronologi Kejadian Video 1 (STEP 2 Blueprint — Cinematic Story Bridge)
+ * 3-Slide Kronologi Kejadian Video Episode 1 (TikTok & YouTube)
  */
 export const STORY_CHRONOLOGY_SLIDES = [
   {
     slideNumber: 1,
-    timecode: '00:00 – 00:07 • VIDEO 1',
+    timecode: 'BAGIAN 1 • EPISODE 1',
     badge: 'SLIDE 1 / 3 • INTRO',
     title: 'Pagi Tenang di Gerbang Kampus → Lantai 2 GKB',
     caption:
@@ -290,24 +267,24 @@ export const STORY_CHRONOLOGY_SLIDES = [
   },
   {
     slideNumber: 2,
-    timecode: '00:07 – 00:18 • VIDEO 1',
+    timecode: 'BAGIAN 2 • EPISODE 1',
     badge: 'SLIDE 2 / 3 • PEMICU MASALAH',
     title: 'KRAK! Doni Tersandung Kabel Proyektor — "NO SIGNAL"',
     caption:
       'Saat Raka menyiapkan laptop untuk presentasi UAS, Doni berlari membawa tumpukan makalah sambil menoleh ke belakang. Kakinya menyangkut kabel proyektor! Port HDMI patah, remote terpental masuk kolong lemari terkunci, layar langsung biru "NO SIGNAL"!',
-    quote: 'Raka: "Don, hati-hati kabel—" • Doni: "Waduh! Eh, eh— KRAK!"',
+    quote: 'Raka: "Don, awas kabel proyektornya! Yaaah, patah!!"',
     accentBg: '#FB7185',
     imageUrl: `${import.meta.env.BASE_URL}assets/episode1-projector-crisis.jpg`,
     type: 'broken_cable',
   },
   {
     slideNumber: 3,
-    timecode: '00:18 – 00:42 • VIDEO 1',
+    timecode: 'BAGIAN 3 • EPISODE 1',
     badge: 'SLIDE 3 / 3 • KLIMAKS',
-    title: 'Siluet Pak Hendra Tinggal 10 Langkah dari Pintu!',
+    title: 'Siluet Pak Hendra Sudah Memutar Gagang Pintu!',
     caption:
-      'Duk... duk... duk... Suara sepatu pantofel Pak Hendra (Dosen Killer) bergema di lorong luar! Tepat saat gagang pintu mulai berputar, waktu membeku. Kalau presentasi gagal, satu kelompok ngulang semester depan!',
-    quote: 'Raka: "Gawat! Aku nggak bisa mikir sendiri — tentuin langkahku sekarang!"',
+      'Duk... duk... duk... Dari balik pintu kaca buram, siluet Pak Hendra (Dosen Killer) memutar gagang pintu! Waktu langsung Raka bekukan — kalau presentasi gagal, satu kelompok mengulang semester depan!',
+    quote: 'Raka: "STOP! Waktu terpaksa aku bekukan — tentukan langkahku sekarang!"',
     accentBg: '#FACC15',
     type: 'lecturer_door',
   },
@@ -319,14 +296,15 @@ export const EPISODE_1_SEED = {
   pillLabel: 'EPISODE 1 AKTIF',
   title: 'EPISODE 1: Kabel Proyektor Patah & Pak Hendra Sudah di Depan Pintu!',
   summary:
-    'Doni tersandung kabel proyektor saat persiapan UAS di GKB Lantai 2; port HDMI patah, remote nyangkut di kolong lemari, dan layar "NO SIGNAL". Sementara Pak Hendra (Dosen Killer) tinggal 10 langkah dari pintu kelas!',
+    'Doni tersandung kabel proyektor saat persiapan UAS di GKB Lantai 2; port HDMI patah, remote nyangkut di kolong lemari terkunci, dan layar biru "NO SIGNAL". Sementara Pak Hendra (Dosen Killer) sudah di depan pintu kelas!',
   crisisBuildingId: 'gkb',
   countdownLabel: '23j 59m',
   countdownSeconds: 23 * 3600 + 59 * 60 + 48,
   tiktokUrl: 'https://www.tiktok.com/@kampuskomen',
-  totalVotes: 3840,
+  youtubeUrl: 'https://www.youtube.com/@kampuskomen',
+  totalVotes: 0,
   targetVotes: 5000,
-  initialTotalVotes: 3840,
+  initialTotalVotes: 0,
   isCompleted: false,
   options: [
     {
@@ -335,21 +313,21 @@ export const EPISODE_1_SEED = {
       title: 'Pinjam kabel cadangan ke anak Teknik di gedung sebelah',
       shortTag: 'Tim Opsi A',
       description:
-        'Raka lari ke gedung sebelah; anak Teknik terkenal selalu sedia kabel HDMI 5 meter & obeng di tas perkakas!',
+        'Raka lari ke gedung sebelah; Dina anak Teknik selalu sedia kabel HDMI 5 meter & obeng darurat di tas perkakas!',
       iconName: 'Wrench',
       color: '#F97316',
-      votes: 1498,
+      votes: 0,
     },
     {
       id: 'opt-b',
       code: 'B',
-      title: 'Minta bantuan penjaga kantin cari kunci & remote serep',
+      title: 'Minta bantuan Bu Sari Kantin cari kunci & remote serep',
       shortTag: 'Tim Opsi B',
       description:
-        'Turun cepat ke Kantin Kejujuran untuk meminjam gantungan kunci keramat & remote universal milik penjaga kantin.',
+        'Turun cepat ke Kantin Kejujuran untuk meminjam gantungan kunci serep keramat & remote sakti milik Bu Sari.',
       iconName: 'KeyRound',
       color: '#34D399',
-      votes: 1306,
+      votes: 0,
     },
     {
       id: 'opt-c',
@@ -357,10 +335,10 @@ export const EPISODE_1_SEED = {
       title: 'Bikin drama pura-pura mati lampu biar kelas ditunda',
       shortTag: 'Tim Opsi C',
       description:
-        'Suruh Doni menjepret sakelar MCB di koridor luar biar lantai 2 gelap gulita dan presentasi pindah minggu depan.',
+        'Suruh Doni mengendap-endap menjepret panel MCB di koridor luar biar kelas ditunda (awas senter Pak Bambang Satpam!).',
       iconName: 'ZapOff',
       color: '#A855F7',
-      votes: 1036,
+      votes: 0,
     },
   ],
 };
@@ -376,9 +354,10 @@ export const EPISODE_2_PRESET = {
   countdownLabel: '23j 59m',
   countdownSeconds: 23 * 3600 + 59 * 60 + 48,
   tiktokUrl: 'https://www.tiktok.com/@kampuskomen',
-  totalVotes: 1620,
+  youtubeUrl: 'https://www.youtube.com/@kampuskomen',
+  totalVotes: 0,
   targetVotes: 5000,
-  initialTotalVotes: 1620,
+  initialTotalVotes: 0,
   isCompleted: false,
   options: [
     {
@@ -389,7 +368,7 @@ export const EPISODE_2_PRESET = {
       description: 'Kolaborasi dua kubu memperbaiki regulator kompor dapur kantin dalam 5 menit.',
       iconName: 'Wrench',
       color: '#F97316',
-      votes: 640,
+      votes: 0,
     },
     {
       id: 'ep2-b',
@@ -399,7 +378,7 @@ export const EPISODE_2_PRESET = {
       description: 'Kirim orderan darurat ke warung Padang depan gerbang biar semua kebagian makan siang.',
       iconName: 'KeyRound',
       color: '#34D399',
-      votes: 580,
+      votes: 0,
     },
     {
       id: 'ep2-c',
@@ -409,43 +388,16 @@ export const EPISODE_2_PRESET = {
       description: 'Kumpulkan ketel listrik anak kos radius 200 meter buat masak mi instan massal!',
       iconName: 'ZapOff',
       color: '#A855F7',
-      votes: 400,
+      votes: 0,
     },
   ],
 };
 
 /**
- * 12 Komentar Mading Awal Realistis (STEP 1 Blueprint)
+ * Mading & Live Activity dimulai murni dari kosong (0 komentar/notifikasi palsu!)
  */
-export const INITIAL_MADING_NOTES = [
-  { id: 'm-1', username: '@dina_teknik', facultyId: 'teknik', avatarId: 'kacamata', avatarBg: '#38BDF8', optionTag: 'Tim Opsi A', content: 'Anak Teknik selalu sedia kabel HDMI 5 meter di tas! Raka lari aja ke bengkel, kita lempar dari balkon! 🔧', likes: 284, likedByMe: false, isPinned: true, createdAt: '2 menit lalu', noteColor: '#FEF08A' },
-  { id: 'm-2', username: '@nadia_dkv', facultyId: 'fsrd', avatarId: 'bob', avatarBg: '#FB7185', optionTag: 'Tim Opsi C', content: 'Opsi C plis!! Penasaran muka Raka pas ketahuan Satpam di dekat panel MCB lantai 2 😂⚡', likes: 241, likedByMe: false, isPinned: true, createdAt: '4 menit lalu', noteColor: '#FBCFE8' },
-  { id: 'm-3', username: '@fajar_FEB', facultyId: 'feb', avatarId: 'headphone', avatarBg: '#34D399', optionTag: 'Tim Opsi B', content: 'Jangan remehin gantungan kunci keramat Bu Kantin, bahkan kunci masa depan ada di lacinya! 🔑', likes: 198, likedByMe: false, isPinned: false, createdAt: '7 menit lalu', noteColor: '#BAE6FD' },
-  { id: 'm-4', username: '@salsa_hukum', facultyId: 'hukum', avatarId: 'bob', avatarBg: '#E9D5FF', optionTag: 'Tim Opsi A', content: 'Kubu Hukum siap tahan Pak Hendra di lorong pakai pertanyaan soal pasal silabus UAS biar Raka sempat lari!', likes: 176, likedByMe: false, isPinned: false, createdAt: '10 menit lalu', noteColor: '#A7F3D0' },
-  { id: 'm-5', username: '@kevin_code', facultyId: 'ilkom', avatarId: 'headphone', avatarBg: '#38BDF8', optionTag: 'Tim Opsi A', content: 'Doni tolong banget tiap ada presentasi UAS duduk manis aja jangan lari-lari dekat kabel 😭💀', likes: 164, likedByMe: false, isPinned: false, createdAt: '13 menit lalu', noteColor: '#FEF08A' },
-  { id: 'm-6', username: '@putri_fkip', facultyId: 'fkip', avatarId: 'kacamata', avatarBg: '#34D399', optionTag: 'Tim Opsi B', content: 'Sambil nunggu Raka ambil remote serep, tulis poin presentasi di papan tulis pakai spidol warna-warni ✨', likes: 138, likedByMe: false, isPinned: false, createdAt: '17 menit lalu', noteColor: '#A7F3D0' },
-  { id: 'm-7', username: '@bima_mesin', facultyId: 'teknik', avatarId: 'topi', avatarBg: '#FACC15', optionTag: 'Tim Opsi A', content: 'SOLIDARITAS TEKNIK! Kalau Opsi A menang wajib ada adegan Raka sliding masuk kelas ya bang! 🔥', likes: 129, likedByMe: false, isPinned: false, createdAt: '21 menit lalu', noteColor: '#BAE6FD' },
-  { id: 'm-8', username: '@siti_feb', facultyId: 'feb', avatarId: 'bob', avatarBg: '#FACC15', optionTag: 'Tim Opsi B', content: 'Sekalian ke kantin beli es teh buat Pak Hendra biar suasananya adem waktu masuk kelas 🧋', likes: 112, likedByMe: false, isPinned: false, createdAt: '25 menit lalu', noteColor: '#FBCFE8' },
-  { id: 'm-9', username: '@gilang_hukum', facultyId: 'hukum', avatarId: 'topi', avatarBg: '#FB7185', optionTag: 'Tim Opsi C', content: 'Secara hukum fisika kalau lampu mati Pak Hendra nggak bisa lihat layar biru NO SIGNAL kan? 🧠', likes: 97, likedByMe: false, isPinned: false, createdAt: '31 menit lalu', noteColor: '#FEF08A' },
-  { id: 'm-10', username: '@tasya_art', facultyId: 'fsrd', avatarId: 'headphone', avatarBg: '#E9D5FF', optionTag: 'Tim Opsi B', content: 'Salfok sama Kantin Kejujuran di peta ada tulisan Episode 2 Segera... fiks besok drama makan siang!', likes: 85, likedByMe: false, isPinned: false, createdAt: '37 menit lalu', noteColor: '#BAE6FD' },
-  { id: 'm-11', username: '@yoga_if', facultyId: 'ilkom', avatarId: 'kacamata', avatarBg: '#38BDF8', optionTag: 'Tim Opsi A', content: 'Ayo anak Ilmu Komputer jangan mau kalah sama Teknik di klasemen fakultas!! Gas vote! 💻🚀', likes: 74, likedByMe: false, isPinned: false, createdAt: '44 menit lalu', noteColor: '#A7F3D0' },
-  { id: 'm-12', username: '@maya_edu', facultyId: 'fkip', avatarId: 'santai', avatarBg: '#34D399', optionTag: 'Tim Opsi B', content: 'Relate banget suara sepatu pantofel dosen killer di lorong bikin deg-degan sekelas 😭', likes: 63, likedByMe: false, isPinned: false, createdAt: '52 menit lalu', noteColor: '#FBCFE8' },
-];
-
-/**
- * Simulasi Live Activity Ticker (STEP 5 Blueprint)
- * Akan digabungkan real-time dengan aktivitas nyata user di CampusContext!
- */
-export const INITIAL_LIVE_ACTIVITIES = [
-  { id: 'act-1', username: '@dina_Teknik', facultyId: 'teknik', text: 'baru saja memilih Opsi A!', type: 'vote', time: 'Baru saja' },
-  { id: 'act-2', username: '@fajar_FEB', facultyId: 'feb', text: 'menempel pesan di Mading!', type: 'mading', time: '5 dtk lalu' },
-  { id: 'act-3', username: '@kevin_code', facultyId: 'ilkom', text: 'mengirim semangat (+1 Dukungan) ke Raka!', type: 'boost', time: '12 dtk lalu' },
-  { id: 'act-4', username: '@nadia_dkv', facultyId: 'fsrd', text: 'baru saja memilih Opsi C!', type: 'vote', time: '18 dtk lalu' },
-  { id: 'act-5', username: '@salsa_hukum', facultyId: 'hukum', text: 'menempel strategi di Mading!', type: 'mading', time: '24 dtk lalu' },
-  { id: 'act-6', username: '@bima_mesin', facultyId: 'teknik', text: 'mengirim semangat (+1 Dukungan) ke Raka!', type: 'boost', time: '31 dtk lalu' },
-  { id: 'act-7', username: '@putri_fkip', facultyId: 'fkip', text: 'baru saja memilih Opsi B!', type: 'vote', time: '39 dtk lalu' },
-  { id: 'act-8', username: '@siti_feb', facultyId: 'feb', text: 'menyukai sticky note di Mading!', type: 'like', time: '45 dtk lalu' },
-];
+export const INITIAL_MADING_NOTES = [];
+export const INITIAL_LIVE_ACTIVITIES = [];
 
 export const dataService = {
   loadKtm() {
@@ -468,14 +420,21 @@ export const dataService = {
 
   loadState() {
     try {
+      // Hapus cache prototipe lama (v1) yang berisi angka dummy 3.840 suara
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+      window.localStorage.removeItem('kampus_komen_ktm_v1');
+
       const savedKtm = this.loadKtm();
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.version === 1) {
+        if (parsed && parsed.version === 2) {
           return {
             ...parsed,
             userKtm: parsed.userKtm || savedKtm,
+            liveActivities: Array.isArray(parsed.liveActivities)
+              ? parsed.liveActivities
+              : [],
           };
         }
       }
@@ -484,14 +443,15 @@ export const dataService = {
     }
 
     const fresh = {
-      version: 1,
+      version: 2,
       userKtm: this.loadKtm(),
       activeEpisode: EPISODE_1_SEED,
       buildings: INITIAL_BUILDINGS,
-      userVotes: {}, // { [episodeId]: { optionId, code, title } }
+      userVotes: {},
       madingList: INITIAL_MADING_NOTES,
+      liveActivities: INITIAL_LIVE_ACTIVITIES,
       facultyScores: INITIAL_FACULTY_SCORES,
-      totalRegistered: 4892,
+      totalRegistered: 0,
     };
     this.saveState(fresh);
     return fresh;
@@ -501,7 +461,7 @@ export const dataService = {
     try {
       window.localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ ...snapshot, version: 1 })
+        JSON.stringify({ ...snapshot, version: 2 })
       );
       if (snapshot.userKtm !== undefined) {
         this.saveKtm(snapshot.userKtm);
@@ -518,7 +478,9 @@ export const dataService = {
 
   resetAll() {
     try {
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
       window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem('kampus_komen_ktm_v1');
       window.localStorage.removeItem(KTM_STORAGE_KEY);
     } catch {}
     return this.loadState();

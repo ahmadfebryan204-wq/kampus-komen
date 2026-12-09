@@ -37,14 +37,14 @@ export default function FacultyLeaderboard() {
   const ranked = useMemo(() => {
     const items = FACULTIES.map((fac) => ({
       ...fac,
-      score: facultyScores[fac.id] ?? fac.initialVotes,
+      score: facultyScores[fac.id] ?? 0,
     }));
     items.sort((a, b) => b.score - a.score);
-    const total = items.reduce((sum, f) => sum + f.score, 0) || 1;
+    const total = items.reduce((sum, f) => sum + f.score, 0);
     return items.map((item, idx) => ({
       ...item,
       rank: idx + 1,
-      pct: Math.round((item.score / total) * 1000) / 10,
+      pct: total > 0 ? Math.round((item.score / total) * 1000) / 10 : 0,
     }));
   }, [facultyScores]);
 
@@ -103,7 +103,7 @@ export default function FacultyLeaderboard() {
                 isFirst ? 'ring-2 ring-[#FACC15] -translate-y-1' : ''
               }`}
             >
-              {isFirst && (
+              {isFirst && data.score > 0 && (
                 <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-[#1E293B] text-[#FACC15] text-[9px] sm:text-[10px] font-black uppercase px-2 py-0.5 rounded-full border border-[#FACC15] inline-flex items-center gap-0.5 whitespace-nowrap shadow-sm">
                   <Crown className="w-3 h-3 fill-[#FACC15]" />
                   JUARA #1
@@ -185,7 +185,7 @@ export default function FacultyLeaderboard() {
               <div className="h-3 w-full rounded-full bg-white border-[1.5px] border-[#1E293B] overflow-hidden">
                 <motion.div
                   initial={false}
-                  animate={{ width: `${Math.max(4, fac.pct)}%` }}
+                  animate={{ width: `${fac.score === 0 ? 0 : Math.max(4, fac.pct)}%` }}
                   transition={{ type: 'spring', stiffness: 180, damping: 24 }}
                   style={{ backgroundColor: fac.color }}
                   className="h-full rounded-full"
