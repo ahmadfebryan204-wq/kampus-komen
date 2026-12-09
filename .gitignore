@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.*
+animation-studio/
+exports/
+public/video/
+*.mp4
+*.wav

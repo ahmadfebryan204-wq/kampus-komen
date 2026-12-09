@@ -1,0 +1,107 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  body {
+    background-color: #FFFDF5;
+    background-image: radial-gradient(#CBD5E1 1.15px, transparent 1.15px);
+    background-size: 20px 20px;
+    color: #1E293B;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-heading {
+    font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+  }
+}
+
+@layer components {
+  /* Utility class wajib STEP 1 Blueprint */
+  .comic-card {
+    background-color: #FFFFFF;
+    border: 2.5px solid #1E293B;
+    border-radius: 1rem; /* rounded-2xl */
+    box-shadow: 4px 4px 0px #1E293B;
+  }
+
+  .comic-card-sm {
+    background-color: #FFFFFF;
+    border: 2px solid #1E293B;
+    border-radius: 0.75rem;
+    box-shadow: 2.5px 2.5px 0px #1E293B;
+  }
+
+  .comic-btn {
+    @apply inline-flex items-center justify-center gap-2 font-bold rounded-xl select-none transition-all duration-150 min-h-[44px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 disabled:pointer-events-none;
+    border: 2.5px solid #1E293B;
+    box-shadow: 3px 3px 0px #1E293B;
+  }
+
+  .comic-badge {
+    @apply inline-flex items-center gap-1.5 font-extrabold text-xs uppercase tracking-wide rounded-full px-3 py-1;
+    border: 2px solid #1E293B;
+    box-shadow: 2px 2px 0px #1E293B;
+  }
+
+  .comic-input {
+    @apply w-full bg-white rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#1E293B] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#38BDF8] transition-shadow;
+    border: 2.5px solid #1E293B;
+    box-shadow: 2.5px 2.5px 0px #1E293B;
+  }
+}
+
+/* Striped diagonal gradient bar helpers */
+.bg-striped-bar {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.24),
+    rgba(255, 255, 255, 0.24) 10px,
+    transparent 10px,
+    transparent 20px
+  );
+}
+
+.bg-campus-progress {
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.28),
+      rgba(255, 255, 255, 0.28) 10px,
+      transparent 10px,
+      transparent 20px
+    ),
+    linear-gradient(90deg, #38BDF8 0%, #34D399 55%, #FACC15 100%);
+}
+
+/* Safe area padding for mobile bottom navbar */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+::-webkit-scrollbar-thumb {
+  background: #94A3B8;
+  border-radius: 999px;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
