@@ -26,6 +26,8 @@ import {
   Database,
   Check,
   Play,
+  Clock,
+  Users,
 } from 'lucide-react';
 import { FACULTIES } from '../services/dataService';
 import { getStorageModeLabel, isSupabaseConfigured } from '../lib/supabaseClient';
@@ -84,18 +86,14 @@ function RollingNumber({ value }) {
  * - `Escape`: Exit screen
  */
 function CinematicRecordingScreen({ onClose }) {
-  const {
-    activeEpisode,
-    facultyScores,
-    madingList,
-    triggerMissionComplete,
-  } = useCampus();
+  const { activeEpisode, facultyScores, madingList } = useCampus();
 
-  // stage: 0 = standby (85%), 1 = surge 85%->100%, 2 = winner reveal, 3 = faculty #1 + 2 pinned notes
+  // stage: 0 = standby (85%), 1 = surge 85%->100%+, 2 = winner reveal, 3 = faculty #1 + 2 pinned notes
   const [stage, setStage] = useState(0);
   const [barPct, setBarPct] = useState(85);
 
   const targetVotes = activeEpisode.targetVotes || 5000;
+  const finalShowcaseVotes = Math.max(targetVotes, activeEpisode.totalVotes || 0);
   const votesAt85 = Math.round(targetVotes * 0.85);
   const [displayedVotes, setDisplayedVotes] = useState(votesAt85);
 
@@ -159,16 +157,15 @@ function CinematicRecordingScreen({ onClose }) {
     setDisplayedVotes(votesAt85);
     setTimeout(() => {
       setBarPct(100);
-      setDisplayedVotes(targetVotes);
-      triggerMissionComplete({ silent: true });
+      setDisplayedVotes(finalShowcaseVotes);
       fireBigConfetti();
     }, 120);
-  }, [fireBigConfetti, targetVotes, triggerMissionComplete, votesAt85]);
+  }, [finalShowcaseVotes, fireBigConfetti, votesAt85]);
 
   const triggerStage2 = useCallback(() => {
     setStage(2);
     setBarPct(100);
-    setDisplayedVotes(targetVotes);
+    setDisplayedVotes(finalShowcaseVotes);
     try {
       confetti({
         particleCount: 60,
@@ -177,13 +174,13 @@ function CinematicRecordingScreen({ onClose }) {
         colors: ['#FACC15', '#FB7185', '#38BDF8'],
       });
     } catch {}
-  }, [targetVotes]);
+  }, [finalShowcaseVotes]);
 
   const triggerStage3 = useCallback(() => {
     setStage(3);
     setBarPct(100);
-    setDisplayedVotes(targetVotes);
-  }, [targetVotes]);
+    setDisplayedVotes(finalShowcaseVotes);
+  }, [finalShowcaseVotes]);
 
   const resetStandby = useCallback(() => {
     setStage(0);
@@ -552,12 +549,14 @@ export default function AdminPage() {
     verifyAdminPin,
     exitAdmin,
     activeEpisode,
+    countdownFormatted,
     buildings,
     isCinematic,
     setIsCinematic,
     switchEpisodePreset,
     triggerMissionComplete,
     updateEpisodeConfig,
+    resetEpisodeTimer,
     madingList,
     togglePinMading,
     deleteMadingNote,
@@ -710,6 +709,14 @@ export default function AdminPage() {
   }
 
   const pinnedNotesCount = madingList.filter((n) => n.isPinned).length;
+  const monitoringReached =
+    activeEpisode.totalVotes >= activeEpisode.targetVotes;
+  const monitoringPct = new Intl.NumberFormat('id-ID', {
+    maximumFractionDigits: 1,
+  }).format(
+    Math.round((activeEpisode.totalVotes / activeEpisode.targetVotes) * 1000) /
+      10
+  );
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -739,6 +746,59 @@ export default function AdminPage() {
           <ArrowLeft className="w-4 h-4" strokeWidth={2.8} />
           <span>Lihat Peta Publik</span>
         </button>
+      </section>
+
+      {/* Live Monitoring Card (5.000 Vote Threshold + Persistent Global Timer) */}
+      <section className="comic-card p-4 bg-white grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div
+          className={`p-3.5 rounded-2xl border-2 border-[#1E293B] space-y-1 ${
+            monitoringReached ? 'bg-[#ECFDF5]' : 'bg-[#FFFDF5]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-slate-600">
+              <Users className="w-4 h-4 text-[#2563EB]" />
+              Monitoring Suara Lintas Device
+            </span>
+            <span
+              className={`text-[10.5px] font-black px-2 py-0.5 rounded-full border border-[#1E293B] ${
+                monitoringReached
+                  ? 'bg-[#34D399] text-[#1E293B]'
+                  : 'bg-[#FEF08A] text-[#1E293B]'
+              }`}
+            >
+              {monitoringPct}%
+            </span>
+          </div>
+          <p className="font-display font-bold text-xl text-[#1E293B]">
+            {new Intl.NumberFormat('id-ID').format(activeEpisode.totalVotes)} /{' '}
+            {new Intl.NumberFormat('id-ID').format(activeEpisode.targetVotes)}{' '}
+            Suara
+          </p>
+          <p className="text-[11px] font-bold text-slate-600">
+            {monitoringReached
+              ? 'Target pantauan tembus! Saatnya siapkan video baru — suara tetap terus dihitung tanpa batas di atas 5.000.'
+              : 'Batas 5.000 hanya indikator pantauan kreator; suara di atas 5.000 tetap masuk sampai episode diganti.'}
+          </p>
+        </div>
+
+        <div className="p-3.5 rounded-2xl border-2 border-[#1E293B] bg-[#FFFDF5] space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-slate-600">
+              <Clock className="w-4 h-4 text-[#E11D48]" />
+              Timer Episode Global (Permanen)
+            </span>
+            <span className="text-[10px] font-black bg-[#1E293B] text-[#FACC15] px-2 py-0.5 rounded-full">
+              ANTI-RESET
+            </span>
+          </div>
+          <p className="font-display font-bold text-xl text-[#1E293B]">
+            {countdownFormatted}
+          </p>
+          <p className="text-[11px] font-bold text-slate-600">
+            Berjalan sinkron di server — membuka halaman /admin tidak mereset waktu voting!
+          </p>
+        </div>
       </section>
 
       {/* 3 Creator Studio Tabs */}
@@ -839,13 +899,21 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={() => {
-                triggerMissionComplete();
-                exitAdmin('mission');
+                triggerMissionComplete({
+                  completed: !activeEpisode.isCompleted,
+                });
+                if (!activeEpisode.isCompleted) {
+                  exitAdmin('mission');
+                }
               }}
               className="comic-btn bg-white hover:bg-slate-100 text-[#1E293B] py-3.5 px-4 text-xs font-black"
             >
               <Sparkles className="w-4 h-4 text-[#10B981]" />
-              <span>Set 100% di Halaman Publik</span>
+              <span>
+                {activeEpisode.isCompleted
+                  ? 'Sembunyikan Banner Pemenang'
+                  : 'Tampilkan Banner Pemenang di Publik'}
+              </span>
             </button>
           </div>
 
@@ -888,18 +956,28 @@ export default function AdminPage() {
               </button>
             </div>
 
-            <div className="pt-1 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-[11px] font-bold text-slate-500">
-                Ingin menghapus seluruh simulasi KTM, vote, &amp; mading baru di browser ini?
+            <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-slate-600">
+                Butuh mengatur ulang waktu hitung mundur secara manual (tanpa reset suara)?
               </span>
-              <button
-                type="button"
-                onClick={resetDemo}
-                className="comic-btn bg-[#FFF1F2] hover:bg-rose-100 text-[#BE123C] px-3.5 py-2 text-xs font-black"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset Penuh LocalStorage</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => resetEpisodeTimer(24)}
+                  className="comic-btn bg-[#E0F2FE] hover:bg-sky-200 text-[#1E293B] px-3.5 py-2 text-xs font-black"
+                >
+                  <Clock className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <span>Set Ulang Timer 24 Jam</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={resetDemo}
+                  className="comic-btn bg-[#FFF1F2] hover:bg-rose-100 text-[#BE123C] px-3.5 py-2 text-xs font-black"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Hapus Cache KTM Perangkat Ini</span>
+                </button>
+              </div>
             </div>
           </section>
 

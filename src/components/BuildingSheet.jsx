@@ -21,6 +21,7 @@ export default function BuildingSheet() {
     setActiveTab,
     activeEpisode,
     userKtm,
+    remoteCitizens,
   } = useCampus();
 
   const building = buildings.find((b) => b.id === selectedBuildingId);
@@ -30,9 +31,13 @@ export default function BuildingSheet() {
       {building && (() => {
         const isCrisis = building.status === 'active_crisis';
         const isGkb = building.id === 'gkb';
+        const baseCitizens =
+          Array.isArray(remoteCitizens) && remoteCitizens.length > 0
+            ? remoteCitizens
+            : ONLINE_CITIZENS;
         const citizensHere = [
-          ...ONLINE_CITIZENS.filter((c) => c.zoneId === building.id),
-          ...(userKtm && building.id === 'gkb'
+          ...baseCitizens.filter((c) => c.zoneId === building.id),
+          ...(userKtm && building.id === (activeEpisode.crisisBuildingId || 'gkb')
             ? [{ id: 'self', username: userKtm.username, faculty: 'Warga Terdaftar' }]
             : []),
         ];

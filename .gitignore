@@ -3,6 +3,7 @@ dist/
 .env
 .env.*
 animation-studio/
+teardown-episode1/
 exports/
 public/video/
 *.mp4

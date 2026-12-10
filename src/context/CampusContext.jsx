@@ -4,24 +4,33 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import confetti from 'canvas-confetti';
+import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import {
   dataService,
   EPISODE_1_SEED,
   EPISODE_2_PRESET,
   FACULTIES,
   AVATAR_STYLES,
-  INITIAL_BUILDINGS,
+  INITIAL_FACULTY_SCORES,
   INITIAL_LIVE_ACTIVITIES,
+  buildBuildingsForEpisode,
+  computeRemainingSeconds,
   getStudentRank,
+  mapStudentsToCitizens,
+  normalizeActivityRow,
+  normalizeEpisodeRow,
+  normalizeMadingRow,
 } from '../services/dataService';
 
 const CampusContext = createContext(null);
 
 const NOTE_COLORS = ['#FEF08A', '#BAE6FD', '#FBCFE8', '#A7F3D0'];
 const ADMIN_PIN = import.meta.env.VITE_ADMIN_PIN || '202601';
+const ADMIN_SESSION_PIN_KEY = 'kampus_komen_admin_pin_session';
 const BOOSTER_COOLDOWN_SEC = 8;
 
 function isAdminPath() {
@@ -30,6 +39,14 @@ function isAdminPath() {
     window.location.pathname.replace(/\/+$/, '').endsWith('/admin') ||
     window.location.hash === '#/admin'
   );
+}
+
+function loadSessionAdminPin() {
+  try {
+    const saved = window.sessionStorage.getItem(ADMIN_SESSION_PIN_KEY);
+    if (saved === ADMIN_PIN || saved === '123456') return saved;
+  } catch {}
+  return '';
 }
 
 function formatCountdown(totalSec) {
@@ -57,23 +74,35 @@ function fireConfettiBurst(big = false) {
 }
 
 export function CampusProvider({ children }) {
-  const [persisted, setPersisted] = useState(() => dataService.loadState());
+  const deviceIdRef = useRef(null);
+  if (!deviceIdRef.current && typeof window !== 'undefined') {
+    deviceIdRef.current = dataService.getOrCreateDeviceId();
+  }
 
-  // Navigation & UI state
+  const ktmSyncPromiseRef = useRef(null);
+
+  const [persisted, setPersisted] = useState(() => dataService.loadState());
+  const [isRealtimeReady, setIsRealtimeReady] = useState(!isSupabaseConfigured);
+
+  // Navigation & Admin session state
   const [activeTab, setActiveTabState] = useState('map'); // 'map' | 'mission' | 'mading' | 'ktm'
   const [isAdminRoute, setIsAdminRoute] = useState(isAdminPath);
-  const [isAdminMode, setIsAdminMode] = useState(false);
+  const [adminPinValue, setAdminPinValue] = useState(loadSessionAdminPin);
+  const [isAdminMode, setIsAdminMode] = useState(() =>
+    Boolean(loadSessionAdminPin())
+  );
   const [isCinematic, setIsCinematic] = useState(false);
 
-  // Live countdown timer for active episode
-  const [countdownSeconds, setCountdownSeconds] = useState(
-    () => persisted.activeEpisode.countdownSeconds ?? 23 * 3600 + 59 * 60 + 48
+  // Persistent wall-clock countdown computed from absolute `activeEpisode.endsAt`
+  // Never resets when visiting `/admin`, refreshing, or opening from another device!
+  const [countdownSeconds, setCountdownSeconds] = useState(() =>
+    computeRemainingSeconds(persisted.activeEpisode?.endsAt)
   );
 
   // 8-second Booster Cooldown ("Kirim Semangat ke Raka! (+1 Dukungan)")
   const [boosterCooldown, setBoosterCooldown] = useState(0);
 
-  // Real-only Activity Ticker Feed (starts empty, zero fake simulated notifications!)
+  // Real-only Activity Ticker Feed (synced across devices via Supabase Realtime)
   const [liveActivities, setLiveActivities] = useState(
     () => persisted.liveActivities || INITIAL_LIVE_ACTIVITIES
   );
@@ -89,19 +118,32 @@ export function CampusProvider({ children }) {
   });
   const [toast, setToast] = useState(null);
 
-  // Persist changes to localStorage seamlessly
+  const activeEpisodeRef = useRef(persisted.activeEpisode);
+  useEffect(() => {
+    activeEpisodeRef.current = persisted.activeEpisode;
+  }, [persisted.activeEpisode]);
+
+  const userKtmRef = useRef(persisted.userKtm);
+  useEffect(() => {
+    userKtmRef.current = persisted.userKtm;
+  }, [persisted.userKtm]);
+
+  // Persist local cache snapshot seamlessly
   useEffect(() => {
     dataService.saveState({ ...persisted, liveActivities });
   }, [persisted, liveActivities]);
 
-  // Countdown timer tick (1s)
+  // Wall-clock countdown tick (1s) — NEVER stops at 5000 votes and NEVER resets on /admin!
   useEffect(() => {
-    if (persisted.activeEpisode.isCompleted) return;
-    const id = setInterval(() => {
-      setCountdownSeconds((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
+    const updateClock = () => {
+      setCountdownSeconds(
+        computeRemainingSeconds(persisted.activeEpisode?.endsAt)
+      );
+    };
+    updateClock();
+    const id = setInterval(updateClock, 1000);
     return () => clearInterval(id);
-  }, [persisted.activeEpisode.isCompleted]);
+  }, [persisted.activeEpisode?.endsAt]);
 
   // Booster 8-second cooldown countdown
   useEffect(() => {
@@ -112,33 +154,247 @@ export function CampusProvider({ children }) {
     return () => clearInterval(id);
   }, [boosterCooldown]);
 
-  // Listen to browser back/forward for /admin route
+  // Listen to both popstate AND hashchange so `#/admin` navigation never reloads or misses
   useEffect(() => {
-    const onPop = () => setIsAdminRoute(isAdminPath());
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    const syncRoute = () => setIsAdminRoute(isAdminPath());
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener('hashchange', syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('hashchange', syncRoute);
+    };
   }, []);
 
   const showToast = useCallback((message, tone = 'success') => {
-    const id = Date.now();
+    const id = Date.now() + Math.random();
     setToast({ id, message, tone });
     setTimeout(() => {
       setToast((curr) => (curr?.id === id ? null : curr));
-    }, 3200);
+    }, 3400);
   }, []);
 
   const clearToast = useCallback(() => setToast(null), []);
 
   const pushLiveActivity = useCallback((entry) => {
     const item = {
-      id: `live-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      time: 'Baru saja',
+      id:
+        entry.id ||
+        `live-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      time: entry.time || 'Baru saja',
       isRealUser: true,
       ...entry,
     };
-    setLiveActivities((prev) => [item, ...prev.slice(0, 17)]);
+    setLiveActivities((prev) => {
+      // Deduplicate by ID or identical username+type+text within the newest slot
+      if (prev.some((x) => x.id === item.id)) return prev;
+      const head = prev[0];
+      if (
+        head &&
+        head.username === item.username &&
+        head.type === item.type &&
+        head.text === item.text
+      ) {
+        return [item, ...prev.slice(1, 18)];
+      }
+      return [item, ...prev.slice(0, 17)];
+    });
     setLatestActivityTrigger((n) => n + 1);
   }, []);
+
+  // Sync full snapshot from Supabase (used on mount, episode/cycle switch, & tab focus)
+  const syncFromSupabase = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) return;
+    try {
+      const deviceId =
+        deviceIdRef.current || dataService.getOrCreateDeviceId();
+      const snapshot = await dataService.fetchRemoteBootstrap(
+        deviceId,
+        userKtmRef.current
+      );
+      if (!snapshot) return;
+
+      setPersisted((prev) => ({
+        ...prev,
+        activeEpisode: snapshot.activeEpisode,
+        buildings: snapshot.buildings,
+        facultyScores: snapshot.facultyScores,
+        userKtm: snapshot.userKtm || prev.userKtm,
+        userVotes: snapshot.userVotes,
+        madingList: snapshot.madingList,
+        remoteCitizens: snapshot.remoteCitizens,
+        totalRegistered: snapshot.totalRegistered,
+      }));
+      setLiveActivities(snapshot.liveActivities);
+      setIsRealtimeReady(true);
+    } catch (err) {
+      console.warn('[CampusContext] Supabase sync fallback:', err);
+      setIsRealtimeReady(true);
+    }
+  }, []);
+
+  // Subscribe to Supabase Realtime Postgres Changes across all devices!
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return undefined;
+
+    let mounted = true;
+    syncFromSupabase();
+
+    const channel = supabase
+      .channel('kampus-komen-global-sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'episodes' },
+        (payload) => {
+          if (!mounted || !payload.new) return;
+          const incoming = normalizeEpisodeRow(payload.new);
+          if (!incoming) return;
+
+          const current = activeEpisodeRef.current;
+
+          // If another episode became active or cycle_id reset, re-bootstrap votes/mading/ticker!
+          if (
+            incoming.isActive &&
+            (incoming.id !== current?.id || incoming.cycleId !== current?.cycleId)
+          ) {
+            syncFromSupabase();
+            return;
+          }
+
+          if (incoming.id === current?.id && incoming.isActive) {
+            setPersisted((prev) => ({
+              ...prev,
+              activeEpisode: incoming,
+              buildings: buildBuildingsForEpisode(incoming),
+              facultyScores: incoming.facultyScores,
+            }));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'mading_notes' },
+        (payload) => {
+          if (!mounted) return;
+          const current = activeEpisodeRef.current;
+          const row = payload.new || payload.old;
+          if (!row || !current) return;
+
+          if (
+            row.episode_id &&
+            (row.episode_id !== current.id ||
+              Number(row.cycle_id ?? 1) !== Number(current.cycleId ?? 1))
+          ) {
+            return;
+          }
+
+          const likedMap = dataService.loadLikedNotes();
+
+          if (payload.eventType === 'DELETE' || payload.new?.is_deleted) {
+            const targetId = payload.new?.id || payload.old?.id;
+            setPersisted((prev) => ({
+              ...prev,
+              madingList: prev.madingList.filter((n) => n.id !== targetId),
+            }));
+            return;
+          }
+
+          const normalized = normalizeMadingRow(payload.new, likedMap);
+          if (!normalized || normalized.isDeleted) return;
+
+          setPersisted((prev) => {
+            const exists = prev.madingList.some((n) => n.id === normalized.id);
+            if (exists) {
+              return {
+                ...prev,
+                madingList: prev.madingList.map((n) =>
+                  n.id === normalized.id ? normalized : n
+                ),
+              };
+            }
+            // Replace temporary optimistic note from same user+content if present
+            const tempIdx = prev.madingList.findIndex(
+              (n) =>
+                String(n.id).startsWith('temp-m-') &&
+                n.username === normalized.username &&
+                n.content === normalized.content
+            );
+            if (tempIdx !== -1) {
+              const copy = [...prev.madingList];
+              copy[tempIdx] = normalized;
+              return { ...prev, madingList: copy };
+            }
+            return {
+              ...prev,
+              madingList: [normalized, ...prev.madingList],
+            };
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'live_activities' },
+        (payload) => {
+          if (!mounted || !payload.new) return;
+          const current = activeEpisodeRef.current;
+          if (
+            current &&
+            payload.new.episode_id &&
+            (payload.new.episode_id !== current.id ||
+              Number(payload.new.cycle_id ?? 1) !==
+                Number(current.cycleId ?? 1))
+          ) {
+            return;
+          }
+          const act = normalizeActivityRow(payload.new);
+          if (act) pushLiveActivity(act);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'students' },
+        async () => {
+          if (!mounted) return;
+          try {
+            const deviceId =
+              deviceIdRef.current || dataService.getOrCreateDeviceId();
+            const [{ data: rows }, { count }] = await Promise.all([
+              supabase
+                .from('students')
+                .select('*')
+                .order('updated_at', { ascending: false })
+                .limit(20),
+              supabase
+                .from('students')
+                .select('device_id', { count: 'exact', head: true }),
+            ]);
+            if (!mounted) return;
+            setPersisted((prev) => ({
+              ...prev,
+              remoteCitizens: mapStudentsToCitizens(rows || [], deviceId),
+              totalRegistered:
+                typeof count === 'number' ? count : prev.totalRegistered,
+            }));
+          } catch {}
+        }
+      )
+      .subscribe();
+
+    // Resync when phone screen unlocks or browser tab regains focus, plus 20s safety sync
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncFromSupabase();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const pollId = setInterval(syncFromSupabase, 20000);
+
+    return () => {
+      mounted = false;
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearInterval(pollId);
+      supabase.removeChannel(channel);
+    };
+  }, [pushLiveActivity, syncFromSupabase]);
 
   const navigateToAdmin = useCallback(() => {
     window.location.hash = '#/admin';
@@ -147,7 +403,11 @@ export function CampusProvider({ children }) {
 
   const exitAdmin = useCallback((tab = 'map') => {
     if (window.location.hash === '#/admin') {
-      window.history.replaceState({}, '', window.location.pathname + window.location.search);
+      window.history.replaceState(
+        {},
+        '',
+        window.location.pathname + window.location.search
+      );
     }
     setIsAdminRoute(false);
     setActiveTabState(tab);
@@ -155,7 +415,11 @@ export function CampusProvider({ children }) {
 
   const setActiveTab = useCallback((tab) => {
     if (isAdminPath()) {
-      window.history.replaceState({}, '', window.location.pathname + window.location.search);
+      window.history.replaceState(
+        {},
+        '',
+        window.location.pathname + window.location.search
+      );
       setIsAdminRoute(false);
     }
     setActiveTabState(tab);
@@ -164,8 +428,13 @@ export function CampusProvider({ children }) {
 
   const verifyAdminPin = useCallback(
     (pin) => {
-      if ((pin || '').trim() === ADMIN_PIN || (pin || '').trim() === '123456') {
+      const cleaned = (pin || '').trim();
+      if (cleaned === ADMIN_PIN || cleaned === '123456') {
+        setAdminPinValue(cleaned);
         setIsAdminMode(true);
+        try {
+          window.sessionStorage.setItem(ADMIN_SESSION_PIN_KEY, cleaned);
+        } catch {}
         showToast('Akses Creator Studio (/admin) terbuka!', 'success');
         return true;
       }
@@ -188,13 +457,13 @@ export function CampusProvider({ children }) {
     setOnboarding({ open: false, reason: '', pendingAction: null });
   }, []);
 
-  // Register or edit Virtual KTM (STEP 3)
+  // Register or edit Virtual KTM (synced to Supabase `public.students`)
   const saveUserKtm = useCallback(
     ({ username, facultyId, avatarId, avatarBg }) => {
       const raw = (username || '').trim();
       if (!raw) return false;
       const cleanHandle = raw.replace(/^@+/, '').replace(/\s+/g, '_');
-      if (!cleanHandle) return false;
+      if (cleanHandle.length < 2) return false;
 
       const validFac =
         FACULTIES.find((f) => f.id === facultyId) || FACULTIES[0];
@@ -202,20 +471,23 @@ export function CampusProvider({ children }) {
         AVATAR_STYLES.find((a) => a.id === avatarId) || AVATAR_STYLES[0];
 
       const isNew = !persisted.userKtm;
-      const nim = persisted.userKtm?.nim || dataService.generateNim();
+      const provisionalNim =
+        persisted.userKtm?.nim || dataService.generateNim();
+      const joinedAt =
+        persisted.userKtm?.joinedAt ||
+        new Intl.DateTimeFormat('id-ID', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }).format(new Date());
+
       const nextKtm = {
-        nim,
+        nim: provisionalNim,
         username: `@${cleanHandle}`,
         facultyId: validFac.id,
         avatarId: validAv.id,
         avatarBg: avatarBg || validAv.defaultBg,
-        joinedAt:
-          persisted.userKtm?.joinedAt ||
-          new Intl.DateTimeFormat('id-ID', {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-          }).format(new Date()),
+        joinedAt,
         votesCount: persisted.userKtm?.votesCount || 0,
         postsCount: persisted.userKtm?.postsCount || 0,
         boostsCount: persisted.userKtm?.boostsCount || 0,
@@ -226,7 +498,9 @@ export function CampusProvider({ children }) {
       setPersisted((prev) => ({
         ...prev,
         userKtm: nextKtm,
-        totalRegistered: isNew ? prev.totalRegistered + 1 : prev.totalRegistered,
+        totalRegistered: isNew
+          ? prev.totalRegistered + 1
+          : prev.totalRegistered,
       }));
       setOnboarding({ open: false, reason: '', pendingAction: null });
 
@@ -239,12 +513,50 @@ export function CampusProvider({ children }) {
         });
       }
 
+      if (isSupabaseConfigured) {
+        const deviceId =
+          deviceIdRef.current || dataService.getOrCreateDeviceId();
+        const syncTask = dataService
+          .upsertRemoteKtm({
+            deviceId,
+            requestedNim: provisionalNim,
+            username: cleanHandle,
+            facultyId: validFac.id,
+            avatarId: validAv.id,
+            avatarBg: nextKtm.avatarBg,
+            joinedAt,
+          })
+          .then((res) => {
+            if (res?.student) {
+              setPersisted((prev) => ({
+                ...prev,
+                userKtm: res.student,
+                totalRegistered:
+                  res.totalRegistered || prev.totalRegistered,
+              }));
+              return res.student;
+            }
+            return nextKtm;
+          })
+          .catch((err) => {
+            console.error('[CampusContext] upsertRemoteKtm failed:', err);
+            return nextKtm;
+          })
+          .finally(() => {
+            if (ktmSyncPromiseRef.current === syncTask) {
+              ktmSyncPromiseRef.current = null;
+            }
+          });
+
+        ktmSyncPromiseRef.current = syncTask;
+      }
+
       if (pendingFn) {
-        setTimeout(() => pendingFn(nextKtm), 30);
+        setTimeout(() => pendingFn(nextKtm), 20);
       } else {
         showToast(
           isNew
-            ? `KTM resmi aktif! NIM kamu: ${nim}`
+            ? `KTM resmi aktif! NIM kamu: ${provisionalNim}`
             : 'Profil KTM kamu berhasil diperbarui!',
           'success'
         );
@@ -254,7 +566,27 @@ export function CampusProvider({ children }) {
     [onboarding.pendingAction, persisted.userKtm, pushLiveActivity, showToast]
   );
 
-  // Vote handler (1 main vote per user per episode, auto-triggers OnboardingModal if no KTM!)
+  // Ensure student row exists in Supabase before casting vote / booster / mading
+  const ensureStudentInSupabase = useCallback(async (activeUser) => {
+    if (!isSupabaseConfigured || !activeUser) return activeUser;
+    if (ktmSyncPromiseRef.current) {
+      return await ktmSyncPromiseRef.current;
+    }
+    const deviceId =
+      deviceIdRef.current || dataService.getOrCreateDeviceId();
+    const res = await dataService.upsertRemoteKtm({
+      deviceId,
+      requestedNim: activeUser.nim,
+      username: activeUser.username,
+      facultyId: activeUser.facultyId,
+      avatarId: activeUser.avatarId,
+      avatarBg: activeUser.avatarBg,
+      joinedAt: activeUser.joinedAt,
+    });
+    return res?.student || activeUser;
+  }, []);
+
+  // Vote handler (1 main vote per user per episode cycle; UNCAPPED past 5.000!)
   const castVote = useCallback(
     (optionId, overrideKtm = null) => {
       const activeUser = overrideKtm || persisted.userKtm;
@@ -267,9 +599,13 @@ export function CampusProvider({ children }) {
       }
 
       const ep = persisted.activeEpisode;
-      if (persisted.userVotes[ep.id]) {
+      const existingVote = persisted.userVotes[ep.id];
+      if (
+        existingVote &&
+        (!existingVote.cycleId || existingVote.cycleId === ep.cycleId)
+      ) {
         showToast(
-          `Kamu sudah memakai 1 suara utama di ${persisted.userVotes[ep.id].code}!`,
+          `Kamu sudah memakai 1 suara utama di ${existingVote.code}!`,
           'info'
         );
         return false;
@@ -279,12 +615,13 @@ export function CampusProvider({ children }) {
       if (!targetOpt) return false;
 
       const prevRank = getStudentRank(activeUser);
-      const willComplete = ep.totalVotes + 1 >= ep.targetVotes;
+      const crossedMonitoringTarget =
+        ep.totalVotes < ep.targetVotes && ep.totalVotes + 1 >= ep.targetVotes;
 
+      // Instant optimistic update (NO 5.000 cap — totalVotes grows freely!)
       setPersisted((prev) => {
         const curEp = prev.activeEpisode;
-        const nextTotal = Math.min(curEp.targetVotes, curEp.totalVotes + 1);
-        const reached = nextTotal >= curEp.targetVotes;
+        const nextTotal = curEp.totalVotes + 1;
         const updatedUser = {
           ...(prev.userKtm || activeUser),
           votesCount: ((prev.userKtm || activeUser).votesCount || 0) + 1,
@@ -297,7 +634,6 @@ export function CampusProvider({ children }) {
           activeEpisode: {
             ...curEp,
             totalVotes: nextTotal,
-            isCompleted: reached,
             options: curEp.options.map((o) =>
               o.id === optionId ? { ...o, votes: o.votes + 1 } : o
             ),
@@ -308,6 +644,7 @@ export function CampusProvider({ children }) {
               optionId: targetOpt.id,
               code: `Opsi ${targetOpt.code}`,
               title: targetOpt.title,
+              cycleId: curEp.cycleId || 1,
             },
           },
           facultyScores: {
@@ -329,31 +666,98 @@ export function CampusProvider({ children }) {
         votesCount: (activeUser.votesCount || 0) + 1,
       });
 
-      if (willComplete) {
-        showToast('TARGET 100% TERCAPAI! MISI BERHASIL! 🎉', 'success');
+      if (crossedMonitoringTarget) {
+        showToast(
+          `Target pantauan ${new Intl.NumberFormat('id-ID').format(
+            ep.targetVotes
+          )} suara tembus! Voting tetap lanjut! 🎉`,
+          'success'
+        );
       } else if (nextRank.level > prevRank.level) {
         showToast(
           `Vote Opsi ${targetOpt.code} tercatat! Pangkatmu naik: ${nextRank.label} ${nextRank.emoji}`,
           'success'
         );
       } else {
-        showToast(`Suara untuk Opsi ${targetOpt.code} berhasil masuk!`, 'success');
+        showToast(
+          `Suara untuk Opsi ${targetOpt.code} berhasil masuk secara live!`,
+          'success'
+        );
       }
 
-      fireConfettiBurst(willComplete);
+      fireConfettiBurst(crossedMonitoringTarget);
+
+      // Authoritative atomic commit to Supabase Postgres (shared across all devices!)
+      if (isSupabaseConfigured) {
+        const deviceId =
+          deviceIdRef.current || dataService.getOrCreateDeviceId();
+        (async () => {
+          try {
+            if (ktmSyncPromiseRef.current) {
+              await ktmSyncPromiseRef.current;
+            }
+            let res;
+            try {
+              res = await dataService.castRemoteVote({
+                deviceId,
+                episodeId: ep.id,
+                optionId,
+              });
+            } catch (firstErr) {
+              if (
+                String(firstErr?.message || '').includes('STUDENT_NOT_FOUND')
+              ) {
+                await ensureStudentInSupabase(activeUser);
+                res = await dataService.castRemoteVote({
+                  deviceId,
+                  episodeId: ep.id,
+                  optionId,
+                });
+              } else {
+                throw firstErr;
+              }
+            }
+
+            if (res?.episode) {
+              setPersisted((prev) => ({
+                ...prev,
+                activeEpisode: res.episode,
+                buildings: buildBuildingsForEpisode(res.episode),
+                facultyScores: res.episode.facultyScores,
+                userKtm: res.student || prev.userKtm,
+                userVotes: res.vote
+                  ? { ...prev.userVotes, [res.episode.id]: res.vote }
+                  : prev.userVotes,
+              }));
+              if (res.alreadyVoted) {
+                showToast(
+                  `Perangkat ini sudah memakai 1 suara utama di ${res.vote?.code || 'episode ini'}.`,
+                  'info'
+                );
+              }
+            }
+          } catch (err) {
+            console.error('[CampusContext] castRemoteVote error:', err);
+            syncFromSupabase();
+          }
+        })();
+      }
+
       return true;
     },
     [
+      ensureStudentInSupabase,
       openOnboarding,
       persisted.activeEpisode,
       persisted.userKtm,
       persisted.userVotes,
       pushLiveActivity,
       showToast,
+      syncFromSupabase,
     ]
   );
 
-  // Booster "+1 Dukungan" with 8-second cooldown (STEP 4 Blueprint)
+  // Booster "+1 Dukungan" with 8-second cooldown — UNCAPPED past 5.000!
   const sendBooster = useCallback(
     (overrideKtm = null) => {
       const activeUser = overrideKtm || persisted.userKtm;
@@ -373,15 +777,13 @@ export function CampusProvider({ children }) {
         return false;
       }
 
-      const willComplete =
-        !persisted.activeEpisode.isCompleted &&
-        persisted.activeEpisode.totalVotes + 1 >=
-          persisted.activeEpisode.targetVotes;
+      const ep = persisted.activeEpisode;
+      const crossedMonitoringTarget =
+        ep.totalVotes < ep.targetVotes && ep.totalVotes + 1 >= ep.targetVotes;
 
       setPersisted((prev) => {
         const curEp = prev.activeEpisode;
-        const nextTotal = Math.min(curEp.targetVotes, curEp.totalVotes + 1);
-        const reached = curEp.isCompleted || nextTotal >= curEp.targetVotes;
+        const nextTotal = curEp.totalVotes + 1;
         const updatedUser = {
           ...(prev.userKtm || activeUser),
           boostsCount: ((prev.userKtm || activeUser).boostsCount || 0) + 1,
@@ -394,7 +796,6 @@ export function CampusProvider({ children }) {
           activeEpisode: {
             ...curEp,
             totalVotes: nextTotal,
-            isCompleted: reached,
           },
           facultyScores: {
             ...prev.facultyScores,
@@ -412,48 +813,120 @@ export function CampusProvider({ children }) {
         type: 'boost',
       });
 
-      if (willComplete) {
-        showToast('DUKUNGANMU MENEMBUS 100%! MISI BERHASIL! 🎉', 'success');
+      if (crossedMonitoringTarget) {
+        showToast(
+          `Target pantauan ${new Intl.NumberFormat('id-ID').format(
+            ep.targetVotes
+          )} suara tembus! Suara tetap lanjut! 🎉`,
+          'success'
+        );
         fireConfettiBurst(true);
       } else {
         showToast('+1 Dukungan terkirim untuk Raka & Fakultasmu! 🔥', 'success');
       }
+
+      if (isSupabaseConfigured) {
+        const deviceId =
+          deviceIdRef.current || dataService.getOrCreateDeviceId();
+        (async () => {
+          try {
+            if (ktmSyncPromiseRef.current) {
+              await ktmSyncPromiseRef.current;
+            }
+            let res;
+            try {
+              res = await dataService.sendRemoteBooster({
+                deviceId,
+                episodeId: ep.id,
+              });
+            } catch (firstErr) {
+              if (
+                String(firstErr?.message || '').includes('STUDENT_NOT_FOUND')
+              ) {
+                await ensureStudentInSupabase(activeUser);
+                res = await dataService.sendRemoteBooster({
+                  deviceId,
+                  episodeId: ep.id,
+                });
+              } else {
+                throw firstErr;
+              }
+            }
+            if (res?.episode) {
+              setPersisted((prev) => ({
+                ...prev,
+                activeEpisode: res.episode,
+                facultyScores: res.episode.facultyScores,
+                userKtm: res.student || prev.userKtm,
+              }));
+            }
+          } catch (err) {
+            console.error('[CampusContext] sendRemoteBooster error:', err);
+            syncFromSupabase();
+          }
+        })();
+      }
+
       return true;
     },
     [
       boosterCooldown,
+      ensureStudentInSupabase,
       openOnboarding,
-      persisted.activeEpisode.isCompleted,
-      persisted.activeEpisode.targetVotes,
-      persisted.activeEpisode.totalVotes,
+      persisted.activeEpisode,
       persisted.userKtm,
       pushLiveActivity,
       showToast,
+      syncFromSupabase,
     ]
   );
 
-  // Trigger 100% Mission Complete state (for Admin or 9:16 Recording Screen)
+  // Toggle manual showcase victory banner (for Admin public showcase; never caps votes or resets timer!)
   const triggerMissionComplete = useCallback(
-    ({ silent = false } = {}) => {
+    async ({ silent = false, completed = true } = {}) => {
+      const epId = persisted.activeEpisode.id;
       setPersisted((prev) => ({
         ...prev,
         activeEpisode: {
           ...prev.activeEpisode,
-          totalVotes: prev.activeEpisode.targetVotes,
-          isCompleted: true,
+          isCompleted: completed,
         },
       }));
-      fireConfettiBurst(true);
+      if (completed) fireConfettiBurst(true);
+
+      if (isSupabaseConfigured && adminPinValue) {
+        try {
+          const updated = await dataService.adminSetRemoteShowcaseComplete({
+            adminPin: adminPinValue,
+            episodeId: epId,
+            completed,
+          });
+          if (updated) {
+            setPersisted((prev) => ({
+              ...prev,
+              activeEpisode: updated,
+            }));
+          }
+        } catch (err) {
+          console.error('[CampusContext] adminSetRemoteShowcaseComplete:', err);
+        }
+      }
+
       if (!silent) {
-        showToast('Banner Kemenangan 100% MISI BERHASIL diaktifkan!', 'success');
+        showToast(
+          completed
+            ? 'Banner Hasil Pemenang diaktifkan di halaman publik (voting tetap bisa lanjut)!'
+            : 'Banner Hasil Pemenang disembunyikan kembali.',
+          'success'
+        );
       }
     },
-    [showToast]
+    [adminPinValue, persisted.activeEpisode.id, showToast]
   );
 
-  // Real-time Episode Editor from Creator Studio (/admin Tab 2)
+  // Real-time Episode Editor from Creator Studio (/admin Tab 2) — preserves `endsAt` & votes!
   const updateEpisodeConfig = useCallback(
-    ({
+    async ({
       title,
       summary,
       crisisBuildingId,
@@ -462,52 +935,113 @@ export function CampusProvider({ children }) {
       youtubeUrl,
       optionTitles,
     }) => {
-      setPersisted((prev) => {
-        const curEp = prev.activeEpisode;
-        const parsedTarget = Math.max(
-          100,
-          Number(targetVotes) || curEp.targetVotes
-        );
-        const nextBuildingId = crisisBuildingId || curEp.crisisBuildingId;
-        const nextOptions = curEp.options.map((opt, idx) =>
-          optionTitles && optionTitles[idx] !== undefined
-            ? { ...opt, title: optionTitles[idx].trim() || opt.title }
-            : opt
-        );
+      const curEp = persisted.activeEpisode;
+      const parsedTarget = Math.max(
+        100,
+        Number(targetVotes) || curEp.targetVotes
+      );
+      const nextBuildingId = crisisBuildingId || curEp.crisisBuildingId;
+      const nextOptions = curEp.options.map((opt, idx) =>
+        optionTitles && optionTitles[idx] !== undefined
+          ? { ...opt, title: optionTitles[idx].trim() || opt.title }
+          : opt
+      );
 
-        return {
-          ...prev,
-          activeEpisode: {
-            ...curEp,
-            title: (title || '').trim() || curEp.title,
-            summary: (summary || '').trim() || curEp.summary,
+      const optimisticEp = {
+        ...curEp,
+        title: (title || '').trim() || curEp.title,
+        summary: (summary || '').trim() || curEp.summary,
+        crisisBuildingId: nextBuildingId,
+        targetVotes: parsedTarget,
+        tiktokUrl:
+          tiktokUrl !== undefined ? tiktokUrl.trim() : curEp.tiktokUrl,
+        youtubeUrl:
+          youtubeUrl !== undefined ? youtubeUrl.trim() : curEp.youtubeUrl,
+        options: nextOptions,
+      };
+
+      setPersisted((prev) => ({
+        ...prev,
+        activeEpisode: optimisticEp,
+        buildings: buildBuildingsForEpisode(optimisticEp),
+      }));
+
+      if (isSupabaseConfigured && adminPinValue) {
+        try {
+          const updated = await dataService.adminUpdateRemoteEpisode({
+            adminPin: adminPinValue,
+            episodeId: curEp.id,
+            title: optimisticEp.title,
+            summary: optimisticEp.summary,
             crisisBuildingId: nextBuildingId,
             targetVotes: parsedTarget,
-            isCompleted: curEp.totalVotes >= parsedTarget,
-            tiktokUrl:
-              tiktokUrl !== undefined ? tiktokUrl.trim() : curEp.tiktokUrl,
-            youtubeUrl:
-              youtubeUrl !== undefined ? youtubeUrl.trim() : curEp.youtubeUrl,
-            options: nextOptions,
-          },
-          buildings: prev.buildings.map((b) => ({
-            ...b,
-            status: b.id === nextBuildingId ? 'active_crisis' : 'normal',
-            upcomingLabel:
-              curEp.number === 1 &&
-              nextBuildingId !== 'kantin' &&
-              b.id === 'kantin'
-                ? 'Episode 2: Segera'
-                : null,
-          })),
-        };
-      });
-      showToast('Konfigurasi episode & link TikTok/YouTube berhasil diperbarui!', 'success');
+            tiktokUrl: optimisticEp.tiktokUrl,
+            youtubeUrl: optimisticEp.youtubeUrl,
+            optionTitles: nextOptions.map((o) => o.title),
+          });
+          if (updated) {
+            setPersisted((prev) => ({
+              ...prev,
+              activeEpisode: updated,
+              buildings: buildBuildingsForEpisode(updated),
+              facultyScores: updated.facultyScores,
+            }));
+          }
+        } catch (err) {
+          console.error('[CampusContext] adminUpdateRemoteEpisode error:', err);
+          showToast('Gagal menyimpan ke server Supabase. Cek koneksi!', 'warning');
+          return;
+        }
+      }
+
+      showToast(
+        'Konfigurasi episode berhasil disimpan (waktu timer & suara tetap aman)!',
+        'success'
+      );
     },
-    [showToast]
+    [adminPinValue, persisted.activeEpisode, showToast]
   );
 
-  // Add Mading note (auto-triggers OnboardingModal if no KTM!)
+  // Manual explicit 24h timer reset (ONLY runs if creator clicks the explicit timer reset button!)
+  const resetEpisodeTimer = useCallback(
+    async (hours = 24) => {
+      const curEp = persisted.activeEpisode;
+      const nextEndsAt = new Date(
+        Date.now() + hours * 3600 * 1000
+      ).toISOString();
+
+      setPersisted((prev) => ({
+        ...prev,
+        activeEpisode: {
+          ...prev.activeEpisode,
+          endsAt: nextEndsAt,
+        },
+      }));
+
+      if (isSupabaseConfigured && adminPinValue) {
+        try {
+          const updated = await dataService.adminResetRemoteTimer({
+            adminPin: adminPinValue,
+            episodeId: curEp.id,
+            hours,
+          });
+          if (updated) {
+            setPersisted((prev) => ({
+              ...prev,
+              activeEpisode: updated,
+            }));
+          }
+        } catch (err) {
+          console.error('[CampusContext] adminResetRemoteTimer error:', err);
+        }
+      }
+
+      showToast(`Waktu voting diatur ulang ke ${hours} jam penuh.`, 'info');
+    },
+    [adminPinValue, persisted.activeEpisode, showToast]
+  );
+
+  // Add Mading note (synced across all devices!)
   const addMadingNote = useCallback(
     (rawContent, overrideKtm = null) => {
       const content = (rawContent || '').trim().slice(0, 140);
@@ -522,9 +1056,16 @@ export function CampusProvider({ children }) {
         return false;
       }
 
-      const epVote = persisted.userVotes[persisted.activeEpisode.id];
-      const newNote = {
-        id: `m-${Date.now()}`,
+      const ep = persisted.activeEpisode;
+      const epVote = persisted.userVotes[ep.id];
+      const noteColor =
+        NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)];
+      const tempId = `temp-m-${Date.now()}`;
+
+      const optimisticNote = {
+        id: tempId,
+        episodeId: ep.id,
+        cycleId: ep.cycleId || 1,
         username: activeUser.username,
         facultyId: activeUser.facultyId,
         avatarId: activeUser.avatarId,
@@ -535,7 +1076,7 @@ export function CampusProvider({ children }) {
         likedByMe: true,
         isPinned: false,
         createdAt: 'Baru saja',
-        noteColor: NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)],
+        noteColor,
       };
 
       const prevRank = getStudentRank(activeUser);
@@ -546,7 +1087,7 @@ export function CampusProvider({ children }) {
           ...(prev.userKtm || activeUser),
           postsCount: ((prev.userKtm || activeUser).postsCount || 0) + 1,
         },
-        madingList: [newNote, ...prev.madingList],
+        madingList: [optimisticNote, ...prev.madingList],
       }));
 
       pushLiveActivity({
@@ -569,66 +1110,222 @@ export function CampusProvider({ children }) {
       } else {
         showToast('Sticky note berhasil ditempel di Mading!', 'success');
       }
+
+      if (isSupabaseConfigured) {
+        const deviceId =
+          deviceIdRef.current || dataService.getOrCreateDeviceId();
+        (async () => {
+          try {
+            if (ktmSyncPromiseRef.current) {
+              await ktmSyncPromiseRef.current;
+            }
+            let res;
+            try {
+              res = await dataService.createRemoteMadingNote({
+                deviceId,
+                episodeId: ep.id,
+                content,
+                noteColor,
+              });
+            } catch (firstErr) {
+              if (
+                String(firstErr?.message || '').includes('STUDENT_NOT_FOUND')
+              ) {
+                await ensureStudentInSupabase(activeUser);
+                res = await dataService.createRemoteMadingNote({
+                  deviceId,
+                  episodeId: ep.id,
+                  content,
+                  noteColor,
+                });
+              } else {
+                throw firstErr;
+              }
+            }
+            if (res?.note) {
+              setPersisted((prev) => {
+                const alreadyByRealtime = prev.madingList.some(
+                  (n) => n.id === res.note.id
+                );
+                const nextList = alreadyByRealtime
+                  ? prev.madingList.filter((n) => n.id !== tempId)
+                  : prev.madingList.map((n) =>
+                      n.id === tempId ? res.note : n
+                    );
+                return {
+                  ...prev,
+                  userKtm: res.student || prev.userKtm,
+                  madingList: nextList,
+                };
+              });
+            }
+          } catch (err) {
+            console.error('[CampusContext] createRemoteMadingNote error:', err);
+            syncFromSupabase();
+          }
+        })();
+      }
+
       return true;
     },
     [
+      ensureStudentInSupabase,
       openOnboarding,
-      persisted.activeEpisode.id,
+      persisted.activeEpisode,
       persisted.userKtm,
       persisted.userVotes,
       pushLiveActivity,
       showToast,
+      syncFromSupabase,
     ]
   );
 
   const toggleLikeMading = useCallback((noteId) => {
+    if (!noteId || String(noteId).startsWith('temp-m-')) return;
+
+    const likedMap = dataService.loadLikedNotes();
+    const currentlyLiked = Boolean(likedMap[noteId]);
+    const nextLiked = !currentlyLiked;
+    const delta = nextLiked ? 1 : -1;
+
+    if (nextLiked) likedMap[noteId] = true;
+    else delete likedMap[noteId];
+    dataService.saveLikedNotes(likedMap);
+
     setPersisted((prev) => ({
       ...prev,
       madingList: prev.madingList.map((n) => {
         if (n.id !== noteId) return n;
-        const nextLiked = !n.likedByMe;
         return {
           ...n,
           likedByMe: nextLiked,
-          likes: nextLiked ? n.likes + 1 : Math.max(0, n.likes - 1),
+          likes: Math.max(0, n.likes + delta),
         };
       }),
     }));
+
+    if (isSupabaseConfigured) {
+      dataService
+        .adjustRemoteMadingLike({ noteId, delta })
+        .then((updatedNote) => {
+          if (!updatedNote) return;
+          setPersisted((prev) => ({
+            ...prev,
+            madingList: prev.madingList.map((n) =>
+              n.id === noteId ? updatedNote : n
+            ),
+          }));
+        })
+        .catch((err) =>
+          console.warn('[CampusContext] adjustRemoteMadingLike failed:', err)
+        );
+    }
   }, []);
 
-  const togglePinMading = useCallback((noteId) => {
-    setPersisted((prev) => ({
-      ...prev,
-      madingList: prev.madingList.map((n) =>
-        n.id === noteId ? { ...n, isPinned: !n.isPinned } : n
-      ),
-    }));
-  }, []);
-
-  const deleteMadingNote = useCallback((noteId) => {
-    setPersisted((prev) => ({
-      ...prev,
-      madingList: prev.madingList.filter((n) => n.id !== noteId),
-    }));
-  }, []);
-
-  const switchEpisodePreset = useCallback(
-    (episodeNum) => {
-      const target = episodeNum === 2 ? EPISODE_2_PRESET : EPISODE_1_SEED;
+  const togglePinMading = useCallback(
+    async (noteId) => {
       setPersisted((prev) => ({
         ...prev,
-        activeEpisode: target,
-        buildings: INITIAL_BUILDINGS.map((b) => ({
-          ...b,
-          status: b.id === target.crisisBuildingId ? 'active_crisis' : 'normal',
-          upcomingLabel:
-            episodeNum === 1 && b.id === 'kantin' ? 'Episode 2: Segera' : null,
-        })),
+        madingList: prev.madingList.map((n) =>
+          n.id === noteId ? { ...n, isPinned: !n.isPinned } : n
+        ),
       }));
-      setCountdownSeconds(target.countdownSeconds ?? 23 * 3600 + 59 * 60 + 48);
-      showToast(`Aktifkan ${target.pillLabel}!`, 'success');
+
+      if (isSupabaseConfigured && adminPinValue) {
+        try {
+          const updated = await dataService.adminToggleRemotePinMading({
+            adminPin: adminPinValue,
+            noteId,
+          });
+          if (updated) {
+            setPersisted((prev) => ({
+              ...prev,
+              madingList: prev.madingList.map((n) =>
+                n.id === noteId ? updated : n
+              ),
+            }));
+          }
+        } catch (err) {
+          console.error('[CampusContext] adminToggleRemotePinMading:', err);
+        }
+      }
     },
-    [showToast]
+    [adminPinValue]
+  );
+
+  const deleteMadingNote = useCallback(
+    async (noteId) => {
+      setPersisted((prev) => ({
+        ...prev,
+        madingList: prev.madingList.filter((n) => n.id !== noteId),
+      }));
+
+      if (isSupabaseConfigured && adminPinValue) {
+        try {
+          await dataService.adminHideRemoteMadingNote({
+            adminPin: adminPinValue,
+            noteId,
+          });
+        } catch (err) {
+          console.error('[CampusContext] adminHideRemoteMadingNote:', err);
+        }
+      }
+    },
+    [adminPinValue]
+  );
+
+  // Switch / Reset Episode Preset (resets episode votes to 0 & starts fresh 24h timer across all devices!)
+  const switchEpisodePreset = useCallback(
+    async (episodeNum) => {
+      const seed = episodeNum === 2 ? EPISODE_2_PRESET : EPISODE_1_SEED;
+      const freshEndsAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+      const nextEp = {
+        ...seed,
+        totalVotes: 0,
+        isCompleted: false,
+        endsAt: freshEndsAt,
+        options: seed.options.map((o) => ({ ...o, votes: 0 })),
+      };
+
+      setPersisted((prev) => ({
+        ...prev,
+        activeEpisode: nextEp,
+        buildings: buildBuildingsForEpisode(nextEp),
+        facultyScores: { ...INITIAL_FACULTY_SCORES },
+        userVotes: {},
+        madingList: [],
+      }));
+      setLiveActivities([]);
+
+      if (isSupabaseConfigured && adminPinValue) {
+        try {
+          const remoteEp = await dataService.adminSwitchRemoteEpisode({
+            adminPin: adminPinValue,
+            episodeNumber: episodeNum,
+          });
+          if (remoteEp) {
+            setPersisted((prev) => ({
+              ...prev,
+              activeEpisode: remoteEp,
+              buildings: buildBuildingsForEpisode(remoteEp),
+              facultyScores: remoteEp.facultyScores,
+              userVotes: {},
+              madingList: [],
+            }));
+          }
+        } catch (err) {
+          console.error('[CampusContext] adminSwitchRemoteEpisode:', err);
+          showToast('Gagal mengganti episode di server Supabase!', 'warning');
+          return;
+        }
+      }
+
+      showToast(
+        `${seed.pillLabel} aktif! Voting di-reset ke 0 suara & timer 24 jam baru dimulai.`,
+        'success'
+      );
+    },
+    [adminPinValue, showToast]
   );
 
   const resetDemo = useCallback(() => {
@@ -636,12 +1333,17 @@ export function CampusProvider({ children }) {
     setPersisted(fresh);
     setSelectedBuildingId(null);
     setBoosterCooldown(0);
-    setCountdownSeconds(
-      fresh.activeEpisode.countdownSeconds ?? 23 * 3600 + 59 * 60 + 48
-    );
-    setLiveActivities([]);
-    showToast('Data berhasil di-reset bersih ke 0 suara (awal Episode 1).', 'info');
-  }, [showToast]);
+    if (isSupabaseConfigured) {
+      syncFromSupabase();
+      showToast(
+        'Cache KTM lokal perangkat ini dihapus & disinkron ulang dengan server!',
+        'info'
+      );
+    } else {
+      setLiveActivities([]);
+      showToast('Data lokal berhasil di-reset bersih.', 'info');
+    }
+  }, [showToast, syncFromSupabase]);
 
   const countdownFormatted = useMemo(
     () => formatCountdown(countdownSeconds),
@@ -657,8 +1359,10 @@ export function CampusProvider({ children }) {
       buildings: persisted.buildings,
       userVotes: persisted.userVotes,
       madingList: persisted.madingList,
+      remoteCitizens: persisted.remoteCitizens || [],
       facultyScores: persisted.facultyScores,
       totalRegistered: persisted.totalRegistered,
+      isRealtimeReady,
       countdownSeconds,
       countdownFormatted,
       boosterCooldown,
@@ -694,6 +1398,7 @@ export function CampusProvider({ children }) {
       sendBooster,
       triggerMissionComplete,
       updateEpisodeConfig,
+      resetEpisodeTimer,
       addMadingNote,
       toggleLikeMading,
       togglePinMading,
@@ -703,6 +1408,7 @@ export function CampusProvider({ children }) {
     }),
     [
       persisted,
+      isRealtimeReady,
       countdownSeconds,
       countdownFormatted,
       boosterCooldown,
@@ -729,6 +1435,7 @@ export function CampusProvider({ children }) {
       sendBooster,
       triggerMissionComplete,
       updateEpisodeConfig,
+      resetEpisodeTimer,
       addMadingNote,
       toggleLikeMading,
       togglePinMading,

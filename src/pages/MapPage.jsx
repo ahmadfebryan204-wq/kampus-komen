@@ -29,6 +29,7 @@ export default function MapPage() {
     buildings,
     activeEpisode,
     userKtm,
+    remoteCitizens,
     selectedBuildingId,
     setSelectedBuildingId,
     setIsChronologyOpen,
@@ -61,25 +62,28 @@ export default function MapPage() {
     buildings.find((b) => b.status === 'active_crisis') || buildings[1];
 
   const allCitizens = useMemo(() => {
-    if (!userKtm) return ONLINE_CITIZENS;
+    const baseList = Array.isArray(remoteCitizens) && remoteCitizens.length > 0
+      ? remoteCitizens
+      : ONLINE_CITIZENS;
+    if (!userKtm) return baseList;
     const fac =
       FACULTIES.find((f) => f.id === userKtm.facultyId) || FACULTIES[0];
     return [
-      ...ONLINE_CITIZENS,
+      ...baseList,
       {
         id: 'c-self',
         username: userKtm.username,
         faculty: fac.shortName,
         avatarId: userKtm.avatarId,
         bg: userKtm.avatarBg,
-        zoneId: 'gkb',
+        zoneId: crisisBuilding?.id || 'gkb',
         x: 500,
         y: 344,
         status: `NIM ${userKtm.nim} — Siap bantu Raka!`,
         isSelf: true,
       },
     ];
-  }, [userKtm]);
+  }, [crisisBuilding?.id, remoteCitizens, userKtm]);
 
   const fitScale = Math.min(vpSize.w / WORLD_W, vpSize.h / WORLD_H);
   const minScale = Math.max(0.35, fitScale * 0.96);
@@ -213,8 +217,9 @@ export default function MapPage() {
     setSelectedBuildingId(building.id);
   };
 
-  const progressPct = Math.min(
-    100,
+  const progressPct = new Intl.NumberFormat('id-ID', {
+    maximumFractionDigits: 1,
+  }).format(
     Math.round((activeEpisode.totalVotes / activeEpisode.targetVotes) * 1000) / 10
   );
 

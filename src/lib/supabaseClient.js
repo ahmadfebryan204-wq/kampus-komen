@@ -1,14 +1,30 @@
 /**
  * src/lib/supabaseClient.js
- * Integrasi Database Real-Time Kampus Komen (STEP 6 Blueprint).
+ * Integrasi Database Real-Time Kampus Komen (Supabase Postgres + Realtime).
  *
- * Membaca VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY dari environment (.env).
- * Jika variabel .env belum diisi, aplikasi otomatis fallback secara mulus ke
- * penyimpanan localStorage di `src/services/dataService.js` tanpa error console.
+ * Menggunakan URL project publik dan publishable key Supabase (aman di browser karena
+ * seluruh akses tabel dijaga ketat oleh Row Level Security read-only + fungsi RPC atomik
+ * serta verifikasi PIN kreator di skema private Postgres).
  */
 
-const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
-const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+import { createClient } from '@supabase/supabase-js';
+
+const DEFAULT_PUBLIC_SUPABASE_URL = 'https://qsknphikuhuzaduuxtoc.supabase.co';
+const DEFAULT_PUBLIC_PUBLISHABLE_KEY =
+  'sb_publishable_MeQ5lv44LlR9aoouRwx2gA_-zX5l9BY';
+
+const isExplicitlyDisabled =
+  String(import.meta.env.VITE_DISABLE_SUPABASE || '').toLowerCase() === 'true';
+
+const supabaseUrl = isExplicitlyDisabled
+  ? ''
+  : (import.meta.env.VITE_SUPABASE_URL || DEFAULT_PUBLIC_SUPABASE_URL).trim();
+
+const supabaseAnonKey = isExplicitlyDisabled
+  ? ''
+  : (
+      import.meta.env.VITE_SUPABASE_ANON_KEY || DEFAULT_PUBLIC_PUBLISHABLE_KEY
+    ).trim();
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
@@ -18,67 +34,23 @@ export const SUPABASE_CONFIG = {
   mode: isSupabaseConfigured ? 'supabase-realtime' : 'localstorage-fallback',
 };
 
-/**
- * Lightweight Supabase REST + Realtime helper (zero runtime crash when env empty).
- * Saat siap produksi skala besar, Anda juga dapat memasang `@supabase/supabase-js`
- * dan mengganti `createLightweightClient` dengan `createClient(supabaseUrl, supabaseAnonKey)`.
- */
-function createLightweightClient(url, anonKey) {
-  const baseHeaders = {
-    apikey: anonKey,
-    Authorization: `Bearer ${anonKey}`,
-    'Content-Type': 'application/json',
-    Prefer: 'return=representation',
-  };
-
-  return {
-    mode: 'supabase-realtime',
-    from(table) {
-      const endpoint = `${url.replace(/\/+$/, '')}/rest/v1/${table}`;
-      return {
-        async select(query = '*') {
-          const res = await fetch(`${endpoint}?select=${encodeURIComponent(query)}`, {
-            headers: baseHeaders,
-          });
-          const data = await res.json();
-          return { data: res.ok ? data : null, error: res.ok ? null : data };
-        },
-        async insert(payload) {
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: baseHeaders,
-            body: JSON.stringify(payload),
-          });
-          const data = await res.json();
-          return { data: res.ok ? data : null, error: res.ok ? null : data };
-        },
-        async update(patch, matchQuery = '') {
-          const res = await fetch(`${endpoint}?${matchQuery}`, {
-            method: 'PATCH',
-            headers: baseHeaders,
-            body: JSON.stringify(patch),
-          });
-          const data = await res.json();
-          return { data: res.ok ? data : null, error: res.ok ? null : data };
-        },
-        async delete(matchQuery = '') {
-          const res = await fetch(`${endpoint}?${matchQuery}`, {
-            method: 'DELETE',
-            headers: baseHeaders,
-          });
-          return { error: res.ok ? null : await res.json() };
-        },
-      };
-    },
-  };
-}
-
 export const supabase = isSupabaseConfigured
-  ? createLightweightClient(supabaseUrl, supabaseAnonKey)
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+      realtime: {
+        params: {
+          eventsPerSecond: 10,
+        },
+      },
+    })
   : null;
 
 export function getStorageModeLabel() {
   return isSupabaseConfigured
-    ? 'Supabase Realtime Aktif'
+    ? 'Supabase Realtime Aktif (Lintas Device)'
     : 'Mode Lokal (Fallback localStorage Otomatis)';
 }
