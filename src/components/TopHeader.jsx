@@ -1,11 +1,11 @@
 import React, { useRef } from 'react';
-import { GraduationCap, Radio, ChevronRight } from 'lucide-react';
+import { GraduationCap, Radio, ChevronRight, Clock } from 'lucide-react';
 import { useCampus } from '../context/CampusContext';
 import Navbar from './Navbar';
 
 export default function TopHeader() {
   const {
-    totalVotes,
+    countdownSeconds,
     activeEpisode,
     setActiveTab,
     navigateToAdmin,
@@ -32,7 +32,16 @@ export default function TopHeader() {
 
   if (isCinematic) return null;
 
-  const formattedVotes = new Intl.NumberFormat('id-ID').format(totalVotes || 0);
+  const safeSec = Math.max(0, Math.floor(countdownSeconds || 0));
+  const d = Math.floor(safeSec / 86400);
+  const h = Math.floor((safeSec % 86400) / 3600);
+  const m = Math.floor((safeSec % 3600) / 60);
+  const compactTimer =
+    safeSec === 0
+      ? 'Waktu Habis'
+      : d > 0
+      ? `${d}h ${String(h).padStart(2, '0')}j ${String(m).padStart(2, '0')}m`
+      : `${String(h).padStart(2, '0')}j ${String(m).padStart(2, '0')}m`;
 
   return (
     <header className="sticky top-0 z-40 bg-[#FFFDF5]/95 backdrop-blur-md border-b-[2.5px] border-[#1E293B]">
@@ -64,27 +73,22 @@ export default function TopHeader() {
         {/* Desktop Top Navigation Bar */}
         <Navbar variant="desktop" />
 
-        {/* Real Vote Counter Badge (0 fake online numbers!) */}
-        <div
-          className="flex items-center gap-1.5 bg-[#ECFDF5] border-2 border-[#1E293B] rounded-full px-2.5 sm:px-3 py-1 shadow-[2px_2px_0px_#1E293B] shrink-0"
-          title="Jumlah suara nyata yang telah masuk pada episode ini"
+        {/* Live Countdown Badge (No vote counts exposed to public!) */}
+        <button
+          type="button"
+          onClick={() => setActiveTab('mission')}
+          className="flex items-center gap-1.5 bg-[#FEF9C3] hover:bg-[#FEF08A] border-2 border-[#1E293B] rounded-full px-2.5 sm:px-3 py-1 shadow-[2px_2px_0px_#1E293B] shrink-0 transition-colors"
+          title="Sisa waktu voting episode aktif (hasil suara dirahasiakan hingga waktu habis)"
         >
-          <span className="relative flex h-2.5 w-2.5 shrink-0">
-            {totalVotes > 0 && (
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#34D399] opacity-85" />
-            )}
-            <span
-              className={`relative inline-flex rounded-full h-2.5 w-2.5 border border-[#1E293B] ${
-                totalVotes > 0 ? 'bg-[#10B981]' : 'bg-[#FACC15]'
-              }`}
-            />
-          </span>
+          <Clock
+            className="w-3.5 h-3.5 text-[#E11D48] shrink-0"
+            strokeWidth={2.7}
+          />
           <span className="text-[10.5px] sm:text-xs font-extrabold text-[#1E293B] whitespace-nowrap">
-            <span className="font-display">{formattedVotes}</span>{' '}
-            <span className="hidden xs:inline">Suara Masuk</span>
-            <span className="xs:hidden">Suara</span>
+            <span className="hidden sm:inline">Sisa </span>
+            <span className="font-display">{compactTimer}</span>
           </span>
-        </div>
+        </button>
       </div>
 
       {/* Row 2: Active Episode Pill Strip (44px thumb-friendly strip) */}

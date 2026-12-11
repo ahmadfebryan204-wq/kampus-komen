@@ -398,7 +398,7 @@ export const EPISODE_2_PRESET = {
 
 export const INITIAL_MADING_NOTES = [];
 export const INITIAL_LIVE_ACTIVITIES = [];
-export const DEFAULT_EPISODE_DURATION_MINUTES = 4320; // 3 Hari (72 Jam)
+export const DEFAULT_EPISODE_DURATION_MINUTES = 10080; // 7 Hari (168 Jam)
 
 /**
  * Menghitung sisa detik dari timestamp absolut `endsAt` (ISO string).
@@ -677,7 +677,7 @@ export function mapStudentsToCitizens(studentRows = [], selfDeviceId = null) {
         zoneId: spot.zoneId,
         x: spot.x,
         y: spot.y,
-        status: `NIM ${row.nim} • ${row.votes_count || 0} Vote`,
+        status: `NIM ${row.nim} • Warga Kampus Aktif`,
         isSelf: false,
       };
     });
@@ -1120,7 +1120,7 @@ export const dataService = {
     return normalizeEpisodeRow(data);
   },
 
-  async adminResetRemoteTimer({ adminPin, episodeId, hours = 72 }) {
+  async adminResetRemoteTimer({ adminPin, episodeId, hours = 168 }) {
     if (!supabase) return null;
     const { data, error } = await supabase.rpc('admin_reset_episode_timer', {
       p_admin_pin: adminPin,

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, Crown, Users, Flame } from 'lucide-react';
+import { Trophy, Crown, Users, Flame, Lock } from 'lucide-react';
 import { FACULTIES } from '../services/dataService';
 import { useCampus } from '../context/CampusContext';
 
@@ -52,6 +52,84 @@ export default function FacultyLeaderboard() {
     () => ranked.reduce((sum, f) => sum + f.score, 0),
     [ranked]
   );
+
+  // Blind voting mode: hide exact faculty points & total counts until episode results are published/revealed!
+  if (!activeEpisode?.isCompleted) {
+    return (
+      <section
+        aria-label="Klasemen Perang Fakultas Rahasia"
+        className="comic-card p-4 sm:p-5 bg-white space-y-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="space-y-1">
+            <span className="comic-badge bg-[#1E293B] text-[#FACC15]">
+              <Lock className="w-3.5 h-3.5" strokeWidth={2.6} />
+              PERANG FAKULTAS • SKOR RAHASIA
+            </span>
+            <h2 className="font-display font-bold text-xl sm:text-2xl text-[#1E293B] leading-tight">
+              Perang Fakultas Paling Kompak
+            </h2>
+            <p className="text-xs font-semibold text-slate-600">
+              Total poin &amp; peringkat tiap fakultas dirahasiakan selama voting berjalan — seluruh skor akan diungkap saat hasil resmi dipublikasikan!
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {FACULTIES.map((fac) => {
+            const isMine = userKtm?.facultyId === fac.id;
+            return (
+              <div
+                key={fac.id}
+                className={`p-3 rounded-xl border-2 flex items-center justify-between gap-2.5 ${
+                  isMine
+                    ? 'bg-[#FEF9C3] border-[#1E293B] shadow-[2.5px_2.5px_0px_#1E293B]'
+                    : 'bg-[#FFFDF5] border-[#1E293B]/80'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    style={{ backgroundColor: fac.color, color: fac.badgeText }}
+                    className="w-9 h-9 rounded-xl border-2 border-[#1E293B] flex items-center justify-center text-base shrink-0 shadow-[1.5px_1.5px_0px_#1E293B]"
+                  >
+                    {fac.icon}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-display font-bold text-xs sm:text-sm text-[#1E293B] truncate">
+                        {fac.name}
+                      </span>
+                      {isMine && (
+                        <span className="bg-[#2563EB] text-white text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full border border-[#1E293B] shrink-0">
+                          KUBUMU
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[10.5px] font-semibold text-slate-500 truncate">
+                      {fac.motto}
+                    </p>
+                  </div>
+                </div>
+
+                <span className="inline-flex items-center gap-1 bg-white border-[1.5px] border-[#1E293B] rounded-full px-2.5 py-1 text-[10px] font-black text-slate-600 shrink-0">
+                  <Lock className="w-3 h-3 text-[#2563EB]" />
+                  Rahasia
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="p-3 rounded-xl bg-[#E0F2FE] border-2 border-[#1E293B] flex items-center gap-2 text-xs font-extrabold text-[#1E293B]">
+          <Flame className="w-4 h-4 text-[#E11D48] shrink-0" strokeWidth={2.6} />
+          <span>
+            Fakultas Juara #1 akan diumumkan bersama hasil resmi &amp; disebut di Video Penyelesaian Episode{' '}
+            {activeEpisode.number + 1}! Ajak teman satu jurusanmu ikut vote sekarang!
+          </span>
+        </div>
+      </section>
+    );
+  }
 
   // Podium display order: [2nd, 1st, 3rd] for classic elevated center podium
   const podiumVisualOrder = [

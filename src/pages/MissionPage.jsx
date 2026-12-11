@@ -1,10 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import {
-  AnimatePresence,
-  motion,
-  useMotionValue,
-  useSpring,
-} from 'framer-motion';
+import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Flame,
   Wrench,
@@ -12,7 +7,6 @@ import {
   ZapOff,
   CheckCircle2,
   Film,
-  Users,
   Clock,
   Trophy,
   Sparkles,
@@ -33,34 +27,11 @@ const OPTION_ICONS = {
   ZapOff,
 };
 
-/**
- * Rolling Spring Number Counter (STEP 4 Blueprint)
- */
-function SpringCounter({ value }) {
-  const motionVal = useMotionValue(value);
-  const springVal = useSpring(motionVal, { stiffness: 95, damping: 20 });
-  const [display, setDisplay] = useState(() =>
-    new Intl.NumberFormat('id-ID').format(value)
-  );
-
-  useEffect(() => {
-    motionVal.set(value);
-  }, [value, motionVal]);
-
-  useEffect(() => {
-    const unsubscribe = springVal.on('change', (latest) => {
-      setDisplay(new Intl.NumberFormat('id-ID').format(Math.round(latest)));
-    });
-    return () => unsubscribe();
-  }, [springVal]);
-
-  return <span>{display}</span>;
-}
-
 export default function MissionPage() {
   const {
     activeEpisode,
     userVotes,
+    countdownSeconds,
     countdownFormatted,
     boosterCooldown,
     castVote,
@@ -75,24 +46,19 @@ export default function MissionPage() {
   const hasVoted = Boolean(
     myVote && (!myVote.cycleId || myVote.cycleId === activeEpisode.cycleId)
   );
-  const isMilestoneReached =
-    activeEpisode.totalVotes >= activeEpisode.targetVotes;
-  const showResults = hasVoted || activeEpisode.isCompleted;
+  // Blind / secret ballot voting: vote totals & option percentages stay HIDDEN from public
+  // until the creator explicitly publishes/reveals the result!
+  const showResults = Boolean(activeEpisode.isCompleted);
 
-  const rawPct =
-    Math.round((activeEpisode.totalVotes / activeEpisode.targetVotes) * 1000) /
-    10;
-  const barWidthPct = Math.min(100, rawPct);
-  const formattedPct = new Intl.NumberFormat('id-ID', {
-    maximumFractionDigits: 1,
-  }).format(rawPct);
+  const safeSec = Math.max(0, Math.floor(countdownSeconds || 0));
+  const cdDays = Math.floor(safeSec / 86400);
+  const cdHours = Math.floor((safeSec % 86400) / 3600);
+  const cdMins = Math.floor((safeSec % 3600) / 60);
+  const cdSecs = safeSec % 60;
 
   const totalOptionVotes = activeEpisode.options.reduce(
     (sum, o) => sum + o.votes,
     0
-  );
-  const formattedTarget = new Intl.NumberFormat('id-ID').format(
-    activeEpisode.targetVotes
   );
 
   const leadingOption = [...activeEpisode.options].sort(
@@ -119,8 +85,8 @@ export default function MissionPage() {
       {/* === 0. PUBLIKASI HASIL RESMI EPISODE SEBELUMNYA (OTOMATIS TAMPIL SAAT EPISODE 2 DIMULAI) === */}
       <PublishedResultsSection />
 
-      {/* === 5. STATE SHOWCASE PEMENANG / MILESTONE > 5.000 SUARA === */}
-      {activeEpisode.isCompleted && leadingOption ? (
+      {/* === 5. STATE PENGUMUMAN PEMENANG (HANYA TAMPIL JIKA KREATOR MEMBUKA HASIL) === */}
+      {activeEpisode.isCompleted && leadingOption && (
         <motion.section
           initial={{ opacity: 0, scale: 0.95, y: -8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -141,29 +107,10 @@ export default function MissionPage() {
             SOLUSI UNGGULAN: Opsi {leadingOption.code} — {leadingOption.title}
           </h2>
           <p className="text-xs sm:text-sm font-extrabold text-[#1E293B]/90 leading-relaxed">
-            Video Penyelesaian Episode {activeEpisode.number + 1} sedang diproduksi berdasarkan pilihan kalian — warga yang belum vote tetap bisa ikut mendukung!
+            Video Penyelesaian Episode {activeEpisode.number + 1} sedang diproduksi berdasarkan pilihan kalian!
           </p>
         </motion.section>
-      ) : isMilestoneReached ? (
-        <motion.section
-          initial={{ opacity: 0, scale: 0.96, y: -6 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          className="comic-card p-4 bg-gradient-to-br from-[#ECFDF5] via-[#FEF9C3] to-[#34D399]/40 text-[#1E293B] space-y-1.5"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="comic-badge bg-[#1E293B] text-[#FACC15]">
-              <Flame className="w-3.5 h-3.5 text-[#FB7185]" strokeWidth={2.6} />
-              TARGET {formattedTarget}+ SUARA TEMBUS!
-            </span>
-            <span className="comic-badge bg-white text-[#065F46]">
-              VOTING TETAP DIBUKA
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm font-extrabold text-[#1E293B] leading-relaxed">
-            Antusiasme kampus luar biasa! Suara terus dihitung melewati {formattedTarget} sampai Video Episode {activeEpisode.number + 1} resmi tayang!
-          </p>
-        </motion.section>
-      ) : null}
+      )}
 
       {/* === 1. HEADER KRISIS EPISODE + COUNTDOWN + LINK TIKTOK & YOUTUBE === */}
       <section className="comic-card p-4 sm:p-5 bg-gradient-to-br from-[#FFF1F2] via-[#FFFDF5] to-[#FEF9C3] space-y-3.5">
@@ -229,49 +176,48 @@ export default function MissionPage() {
           </button>
         </div>
 
-        {/* === 2. PROGRESS BAR KOLABORASI GLOBAL (UNCAPPED > 5.000 SUARA) === */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white border-[2.5px] border-[#1E293B] shadow-[3px_3px_0px_#1E293B] space-y-2.5">
+        {/* === 2. HITUNG MUNDUR PENUTUPAN VOTING (TANPA BATAS SUARA • HASIL RAHASIA) === */}
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-white border-[2.5px] border-[#1E293B] shadow-[3px_3px_0px_#1E293B] space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-[#1E293B]">
-              <Users className="w-4 h-4 text-[#2563EB]" strokeWidth={2.6} />
-              <span>Progress Kolaborasi Global (Real-Time)</span>
+              <Clock className="w-4 h-4 text-[#E11D48]" strokeWidth={2.6} />
+              <span>Batas Waktu Voting Episode {activeEpisode.number}</span>
             </div>
-            <div className="font-display font-bold text-sm sm:text-base text-[#1E293B] flex items-center gap-1.5">
-              <span>
-                <SpringCounter value={activeEpisode.totalVotes} /> /{' '}
-                {formattedTarget} Suara Terkumpul
-              </span>
-              <span
-                className={`border-[1.5px] border-[#1E293B] rounded-full px-2 py-0.5 text-xs font-black ${
-                  isMilestoneReached ? 'bg-[#34D399]' : 'bg-[#FEF08A]'
-                }`}
+            <span className="inline-flex items-center gap-1 bg-[#1E293B] text-[#FACC15] rounded-full px-2.5 py-0.5 text-[10.5px] font-black uppercase">
+              <Lock className="w-3 h-3" strokeWidth={2.7} />
+              {showResults
+                ? 'Hasil Resmi Terbuka'
+                : 'Hasil Rahasia • Tanpa Batas Suara'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2">
+            {[
+              { label: 'Hari', value: String(cdDays).padStart(2, '0'), bg: 'bg-[#FEF08A]' },
+              { label: 'Jam', value: String(cdHours).padStart(2, '0'), bg: 'bg-[#E0F2FE]' },
+              { label: 'Menit', value: String(cdMins).padStart(2, '0'), bg: 'bg-[#ECFDF5]' },
+              { label: 'Detik', value: String(cdSecs).padStart(2, '0'), bg: 'bg-[#FFE4E6]' },
+            ].map((unit) => (
+              <div
+                key={unit.label}
+                className={`${unit.bg} rounded-xl border-2 border-[#1E293B] py-2 px-1 text-center shadow-[2px_2px_0px_#1E293B]`}
               >
-                {formattedPct}%
-              </span>
-            </div>
+                <span className="font-display font-bold text-xl sm:text-2xl text-[#1E293B] leading-none block">
+                  {unit.value}
+                </span>
+                <span className="text-[10px] font-black uppercase tracking-wide text-slate-700 mt-0.5 block">
+                  {unit.label}
+                </span>
+              </div>
+            ))}
           </div>
 
-          <div className="h-6 w-full rounded-full bg-slate-100 border-2 border-[#1E293B] overflow-hidden p-0.5">
-            <motion.div
-              initial={false}
-              animate={{ width: `${barWidthPct}%` }}
-              transition={{ type: 'spring', stiffness: 110, damping: 18 }}
-              className="h-full rounded-full bg-campus-progress border-r-2 border-[#1E293B]"
-            />
-          </div>
-
-          <p className="text-[11px] font-bold text-slate-600">
-            {isMilestoneReached
-              ? `Target ${formattedTarget} suara sudah terlampaui! Suara tetap dihitung live tanpa batas sampai Episode ${
-                  activeEpisode.number + 1
-                } dirilis.`
-              : `Menuju target ${formattedTarget} suara (${new Intl.NumberFormat(
-                  'id-ID'
-                ).format(
-                  Math.max(0, activeEpisode.targetVotes - activeEpisode.totalVotes)
-                )} lagi) untuk memicu rilis Video Episode ${
-                  activeEpisode.number + 1
-                }!`}
+          <p className="text-[11px] font-bold text-slate-600 leading-relaxed">
+            {showResults
+              ? `Total ${new Intl.NumberFormat('id-ID').format(
+                  activeEpisode.totalVotes
+                )} suara warga resmi diungkap!`
+              : `Voting terbuka tanpa batas jumlah suara! Total suara & perolehan tiap opsi dirahasiakan sampai waktu habis dan hasil resmi Episode ${activeEpisode.number} dipublikasikan.`}
           </p>
         </div>
       </section>
@@ -285,8 +231,8 @@ export default function MissionPage() {
             </h2>
             <p className="text-xs font-bold text-slate-600 mt-0.5">
               {hasVoted
-                ? '1 user = 1 suara utama terkunci. Lihat perolehan suara real-time di bawah!'
-                : 'Setiap warga punya 1 suara utama. Tentukan langkah Raka sebelum Pak Hendra masuk!'}
+                ? '1 user = 1 suara utama terkunci secara rahasia. Pemenang akan diungkap setelah waktu voting selesai!'
+                : 'Setiap warga punya 1 suara utama. Tentukan langkah Raka — hasil tiap opsi dirahasiakan sampai pengumuman!'}
             </p>
           </div>
 
@@ -432,10 +378,10 @@ export default function MissionPage() {
             </div>
             <div>
               <h3 className="font-display font-bold text-base sm:text-lg text-[#1E293B] leading-tight">
-                Bantu Dorong Target 100% &amp; Tambah Poin Fakultasmu!
+                Kirim Semangat &amp; Tambah Dukungan Kubu Fakultasmu!
               </h3>
               <p className="text-xs font-semibold text-slate-600 mt-0.5">
-                Suara utamamu sudah terkunci, tapi kamu tetap bisa kirim booster semangat tiap 8 detik!
+                Suara utamamu sudah terkunci secara rahasia, tapi kamu tetap bisa kirim semangat (+1 Dukungan) tiap 8 detik buat bantu kubu fakultasmu jadi Juara #1 saat hasil diumumkan!
               </p>
             </div>
           </div>

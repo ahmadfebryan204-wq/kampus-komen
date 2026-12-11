@@ -29,6 +29,7 @@ export default function MapPage() {
   const {
     buildings,
     activeEpisode,
+    countdownFormatted,
     publicPublishedResults,
     userKtm,
     remoteCitizens,
@@ -219,12 +220,6 @@ export default function MapPage() {
     setSelectedBuildingId(building.id);
   };
 
-  const progressPct = new Intl.NumberFormat('id-ID', {
-    maximumFractionDigits: 1,
-  }).format(
-    Math.round((activeEpisode.totalVotes / activeEpisode.targetVotes) * 1000) / 10
-  );
-
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Hero Story Intro Strip + "Lihat Kronologi Kejadian" */}
@@ -240,8 +235,10 @@ export default function MapPage() {
                   : (crisisBuilding?.shortLabel || 'ZONA KAMPUS').toUpperCase()}
               </span>
               <span className="inline-flex items-center gap-1 bg-[#FFFDF5] text-[#1E293B] text-[10px] font-black px-2.5 py-0.5 rounded-full border-2 border-[#1E293B]">
-                {new Intl.NumberFormat('id-ID').format(activeEpisode.totalVotes)} /{' '}
-                {new Intl.NumberFormat('id-ID').format(activeEpisode.targetVotes)} Suara ({progressPct}%)
+                ⏳ Sisa Waktu: {countdownFormatted}
+              </span>
+              <span className="inline-flex items-center gap-1 bg-[#1E293B] text-[#FACC15] text-[10px] font-black px-2.5 py-0.5 rounded-full border-2 border-[#1E293B]">
+                🔒 Suara Rahasia
               </span>
             </div>
 

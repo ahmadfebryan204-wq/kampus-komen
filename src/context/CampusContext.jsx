@@ -654,10 +654,8 @@ export function CampusProvider({ children }) {
       if (!targetOpt) return false;
 
       const prevRank = getStudentRank(activeUser);
-      const crossedMonitoringTarget =
-        ep.totalVotes < ep.targetVotes && ep.totalVotes + 1 >= ep.targetVotes;
 
-      // Instant optimistic update (NO 5.000 cap — totalVotes grows freely!)
+      // Instant optimistic update (NO upper cap; tallies kept hidden from public viewers!)
       setPersisted((prev) => {
         const curEp = prev.activeEpisode;
         const nextTotal = curEp.totalVotes + 1;
@@ -693,10 +691,11 @@ export function CampusProvider({ children }) {
         };
       });
 
+      // Keep chosen option secret in live activity ticker!
       pushLiveActivity({
         username: activeUser.username,
         facultyId: activeUser.facultyId,
-        text: `baru saja memilih Opsi ${targetOpt.code}!`,
+        text: 'baru saja mengirimkan suaranya secara rahasia!',
         type: 'vote',
       });
 
@@ -705,26 +704,19 @@ export function CampusProvider({ children }) {
         votesCount: (activeUser.votesCount || 0) + 1,
       });
 
-      if (crossedMonitoringTarget) {
+      if (nextRank.level > prevRank.level) {
         showToast(
-          `Target pantauan ${new Intl.NumberFormat('id-ID').format(
-            ep.targetVotes
-          )} suara tembus! Voting tetap lanjut! 🎉`,
-          'success'
-        );
-      } else if (nextRank.level > prevRank.level) {
-        showToast(
-          `Vote Opsi ${targetOpt.code} tercatat! Pangkatmu naik: ${nextRank.label} ${nextRank.emoji}`,
+          `Vote Opsi ${targetOpt.code} tercatat aman! Pangkatmu naik: ${nextRank.label} ${nextRank.emoji}`,
           'success'
         );
       } else {
         showToast(
-          `Suara untuk Opsi ${targetOpt.code} berhasil masuk secara live!`,
+          `Pilihanmu untuk Opsi ${targetOpt.code} resmi terkunci secara rahasia! 🔒`,
           'success'
         );
       }
 
-      fireConfettiBurst(crossedMonitoringTarget);
+      fireConfettiBurst(false);
 
       // Authoritative atomic commit to Supabase Postgres (shared across all devices!)
       if (isSupabaseConfigured) {
@@ -817,8 +809,6 @@ export function CampusProvider({ children }) {
       }
 
       const ep = persisted.activeEpisode;
-      const crossedMonitoringTarget =
-        ep.totalVotes < ep.targetVotes && ep.totalVotes + 1 >= ep.targetVotes;
 
       setPersisted((prev) => {
         const curEp = prev.activeEpisode;
@@ -852,17 +842,7 @@ export function CampusProvider({ children }) {
         type: 'boost',
       });
 
-      if (crossedMonitoringTarget) {
-        showToast(
-          `Target pantauan ${new Intl.NumberFormat('id-ID').format(
-            ep.targetVotes
-          )} suara tembus! Suara tetap lanjut! 🎉`,
-          'success'
-        );
-        fireConfettiBurst(true);
-      } else {
-        showToast('+1 Dukungan terkirim untuk Raka & Fakultasmu! 🔥', 'success');
-      }
+      showToast('+1 Dukungan terkirim untuk Raka & Fakultasmu! 🔥', 'success');
 
       if (isSupabaseConfigured) {
         const deviceId =
@@ -1114,7 +1094,7 @@ export function CampusProvider({ children }) {
   );
 
   const resetEpisodeTimer = useCallback(
-    async (hours = 72) => {
+    async (hours = 168) => {
       const days = hours % 24 === 0 ? hours / 24 : null;
       return setEpisodeTimer({
         minutes: hours * 60,
@@ -1456,8 +1436,12 @@ export function CampusProvider({ children }) {
 
       if (publishPrevious) {
         fireConfettiBurst(true);
+        const daysLabel =
+          safeMins % 1440 === 0
+            ? `${safeMins / 1440} hari`
+            : `${Math.round(safeMins / 60)} jam`;
         showToast(
-          `Hasil resmi dipublikasikan & ${seed.pillLabel} dimulai (0 suara, timer 3 hari)!`,
+          `Hasil resmi dipublikasikan & ${seed.pillLabel} dimulai (0 suara, timer ${daysLabel})!`,
           'success'
         );
       } else {

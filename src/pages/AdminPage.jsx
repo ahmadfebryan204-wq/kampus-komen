@@ -267,8 +267,7 @@ function CinematicRecordingScreen({ onClose }) {
             </div>
 
             <div className="font-display font-bold text-xl text-[#1E293B] leading-none">
-              <RollingNumber value={displayedVotes} /> /{' '}
-              {new Intl.NumberFormat('id-ID').format(targetVotes)} Suara
+              <RollingNumber value={displayedVotes} /> Suara Terkumpul
             </div>
 
             <div className="h-5 w-full rounded-full bg-slate-100 border-2 border-[#1E293B] overflow-hidden p-0.5">
@@ -318,7 +317,9 @@ function CinematicRecordingScreen({ onClose }) {
 
                   <h2 className="font-display font-bold text-2xl text-[#1E293B] leading-tight">
                     {stage === 1
-                      ? `5.000 BANTUAN WARGA RESMI TERKUMPUL!`
+                      ? `${new Intl.NumberFormat('id-ID').format(
+                          finalShowcaseVotes
+                        )} SUARA WARGA RESMI TERKUMPUL!`
                       : activeEpisode.title}
                   </h2>
 
@@ -553,9 +554,10 @@ const TIMER_PRESETS = [
   { label: '12 Jam', minutes: 12 * 60 },
   { label: '1 Hari', minutes: 24 * 60 },
   { label: '2 Hari', minutes: 48 * 60 },
-  { label: '3 Hari (Default)', minutes: 72 * 60, isDefault: true },
+  { label: '3 Hari', minutes: 72 * 60 },
   { label: '5 Hari', minutes: 120 * 60 },
-  { label: '7 Hari', minutes: 168 * 60 },
+  { label: '7 Hari (Default)', minutes: 168 * 60, isDefault: true },
+  { label: '14 Hari', minutes: 336 * 60 },
 ];
 
 function toLocalDateTimeInputValue(isoString) {
@@ -695,6 +697,7 @@ export default function AdminPage() {
     verifyAdminPin,
     exitAdmin,
     activeEpisode,
+    facultyScores,
     publishedResults,
     countdownFormatted,
     buildings,
@@ -906,14 +909,13 @@ export default function AdminPage() {
   }
 
   const pinnedNotesCount = madingList.filter((n) => n.isPinned).length;
-  const monitoringReached =
-    activeEpisode.totalVotes >= activeEpisode.targetVotes;
-  const monitoringPct = new Intl.NumberFormat('id-ID', {
-    maximumFractionDigits: 1,
-  }).format(
-    Math.round((activeEpisode.totalVotes / activeEpisode.targetVotes) * 1000) /
-      10
+  const adminOptTotal = activeEpisode.options.reduce(
+    (sum, o) => sum + Number(o.votes || 0),
+    0
   );
+  const adminTopFaculty = [...FACULTIES]
+    .map((f) => ({ ...f, score: Number(facultyScores?.[f.id] ?? 0) }))
+    .sort((a, b) => b.score - a.score)[0];
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -945,60 +947,96 @@ export default function AdminPage() {
         </button>
       </section>
 
-      {/* Live Monitoring Card (5.000 Vote Threshold + Persistent Global Timer) */}
-      <section className="comic-card p-4 bg-white grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div
-          className={`p-3.5 rounded-2xl border-2 border-[#1E293B] space-y-1 ${
-            monitoringReached ? 'bg-[#ECFDF5]' : 'bg-[#FFFDF5]'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-slate-600">
-              <Users className="w-4 h-4 text-[#2563EB]" />
-              Monitoring Suara Lintas Device
+      {/* Creator-Only Secret Vote Breakdown + Persistent Global Timer */}
+      <section className="comic-card p-4 bg-white grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="p-3.5 rounded-2xl border-2 border-[#1E293B] bg-[#FFFDF5] space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-slate-700">
+              <Lock className="w-4 h-4 text-[#2563EB]" />
+              Rekap Suara Rahasia (Khusus Admin)
             </span>
-            <span
-              className={`text-[10.5px] font-black px-2 py-0.5 rounded-full border border-[#1E293B] ${
-                monitoringReached
-                  ? 'bg-[#34D399] text-[#1E293B]'
-                  : 'bg-[#FEF08A] text-[#1E293B]'
-              }`}
-            >
-              {monitoringPct}%
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full border border-[#1E293B] bg-[#1E293B] text-[#FACC15]">
+              TERSEMBUNYI DARI PUBLIK
             </span>
           </div>
-          <p className="font-display font-bold text-xl text-[#1E293B]">
-            {new Intl.NumberFormat('id-ID').format(activeEpisode.totalVotes)} /{' '}
-            {new Intl.NumberFormat('id-ID').format(activeEpisode.targetVotes)}{' '}
-            Suara
-          </p>
-          <p className="text-[11px] font-bold text-slate-600">
-            {monitoringReached
-              ? 'Target pantauan tembus! Saatnya siapkan video baru — suara tetap terus dihitung tanpa batas di atas 5.000.'
-              : 'Batas 5.000 hanya indikator pantauan kreator; suara di atas 5.000 tetap masuk sampai episode diganti.'}
-          </p>
+
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="font-display font-bold text-2xl text-[#1E293B]">
+              {new Intl.NumberFormat('id-ID').format(activeEpisode.totalVotes)}{' '}
+              Suara Masuk
+            </p>
+            <span className="text-[11px] font-extrabold text-slate-500">
+              Tanpa batas maksimal
+            </span>
+          </div>
+
+          {/* Live per-option secret tally visible ONLY in /admin */}
+          <div className="space-y-1.5 pt-1 border-t border-slate-200">
+            {activeEpisode.options.map((opt) => {
+              const pct =
+                adminOptTotal > 0
+                  ? Math.round((opt.votes / adminOptTotal) * 1000) / 10
+                  : 0;
+              return (
+                <div key={opt.id} className="space-y-0.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-[#1E293B]">
+                    <span className="truncate">
+                      Opsi {opt.code}: {opt.title}
+                    </span>
+                    <span className="font-mono shrink-0">
+                      {new Intl.NumberFormat('id-ID').format(opt.votes)} ({pct}%)
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-100 border border-[#1E293B] overflow-hidden">
+                    <div
+                      style={{
+                        width: `${Math.min(100, pct)}%`,
+                        backgroundColor: opt.color,
+                      }}
+                      className="h-full rounded-full transition-all duration-300"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl border-2 border-[#1E293B] bg-[#FFFDF5] space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-slate-600">
-              <Clock className="w-4 h-4 text-[#E11D48]" />
-              Timer Episode Global (Default 3 Hari)
-            </span>
-            <button
-              type="button"
-              onClick={() => setAdminTab('episode')}
-              className="text-[10.5px] font-black bg-[#FACC15] hover:bg-yellow-400 text-[#1E293B] px-2.5 py-0.5 rounded-full border border-[#1E293B]"
-            >
-              Atur Waktu →
-            </button>
+        <div className="p-3.5 rounded-2xl border-2 border-[#1E293B] bg-[#FFFDF5] flex flex-col justify-between gap-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-slate-600">
+                <Clock className="w-4 h-4 text-[#E11D48]" />
+                Timer Episode Global (Default 7 Hari)
+              </span>
+              <button
+                type="button"
+                onClick={() => setAdminTab('episode')}
+                className="text-[10.5px] font-black bg-[#FACC15] hover:bg-yellow-400 text-[#1E293B] px-2.5 py-0.5 rounded-full border border-[#1E293B]"
+              >
+                Atur Waktu →
+              </button>
+            </div>
+            <p className="font-display font-bold text-2xl text-[#1E293B]">
+              {countdownFormatted}
+            </p>
+            <p className="text-[11px] font-bold text-slate-600">
+              Penutupan: {formatEndsAtId(activeEpisode.endsAt)} • Publik hanya melihat sisa waktu ini.
+            </p>
           </div>
-          <p className="font-display font-bold text-xl text-[#1E293B]">
-            {countdownFormatted}
-          </p>
-          <p className="text-[11px] font-bold text-slate-600">
-            Penutupan: {formatEndsAtId(activeEpisode.endsAt)} • Tidak ke-reset saat buka /admin.
-          </p>
+
+          {adminTopFaculty && (
+            <div className="p-2.5 rounded-xl bg-[#FEF9C3] border border-[#1E293B] flex items-center justify-between gap-2 text-xs font-extrabold text-[#1E293B]">
+              <span className="truncate">
+                🏆 Fakultas Memimpin Sementara: {adminTopFaculty.icon}{' '}
+                {adminTopFaculty.name}
+              </span>
+              <span className="font-mono shrink-0">
+                {new Intl.NumberFormat('id-ID').format(adminTopFaculty.score)}{' '}
+                poin
+              </span>
+            </div>
+          )}
         </div>
       </section>
 
@@ -1136,7 +1174,7 @@ export default function AdminPage() {
                   KONTROL WAKTU VOTING LIVE
                 </span>
                 <h2 className="font-display font-bold text-lg sm:text-xl text-[#1E293B]">
-                  Atur Waktu Voting Episode Aktif (Default: 3 Hari)
+                  Atur Waktu Voting Episode Aktif (Default: 7 Hari)
                 </h2>
                 <p className="text-xs font-semibold text-slate-700">
                   Sisa waktu saat ini:{' '}
@@ -1288,7 +1326,7 @@ export default function AdminPage() {
               Perpindahan Episode, Publikasi Hasil &amp; Ulangi Voting
             </h2>
             <p className="text-xs font-semibold text-slate-600 leading-relaxed">
-              Saat voting Episode 1 selesai dan kamu siap lanjut ke Episode 2, gunakan tombol hijau di bawah agar <strong>hasil resmi Episode 1 otomatis dipublikasikan</strong> di halaman web sementara voting Episode 2 dimulai dari 0 dengan timer 3 hari!
+              Saat voting Episode 1 selesai dan kamu siap lanjut ke Episode 2, gunakan tombol hijau di bawah agar <strong>hasil resmi Episode 1 otomatis dipublikasikan</strong> di halaman web sementara voting Episode 2 dimulai dari 0 dengan timer 7 hari!
             </p>
 
             {/* Primary Publish & Start Episode 2 Action */}
@@ -1311,8 +1349,8 @@ export default function AdminPage() {
                 <Trophy className="w-4 h-4 shrink-0" />
                 <span>
                   {activeEpisode.number === 1
-                    ? 'Selesaikan Episode 1, Publikasikan Hasilnya & Mulai Episode 2 (3 Hari)'
-                    : 'Publikasikan Hasil Episode 2 & Mulai Siklus Baru Episode 1 (3 Hari)'}
+                    ? 'Selesaikan Episode 1, Publikasikan Hasilnya & Mulai Episode 2 (7 Hari)'
+                    : 'Publikasikan Hasil Episode 2 & Mulai Siklus Baru Episode 1 (7 Hari)'}
                 </span>
               </button>
             </div>
@@ -1473,21 +1511,12 @@ export default function AdminPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label
-                  htmlFor="ep-target-input"
-                  className="block text-xs font-black uppercase text-[#1E293B]"
-                >
-                  Target Suara
-                </label>
-                <input
-                  id="ep-target-input"
-                  type="number"
-                  min={100}
-                  step={100}
-                  value={epTarget}
-                  onChange={(e) => setEpTarget(e.target.value)}
-                  className="comic-input min-h-[44px]"
-                />
+                <span className="block text-xs font-black uppercase text-[#1E293B]">
+                  Mode Voting Publik
+                </span>
+                <div className="comic-input min-h-[44px] flex items-center bg-[#FEF9C3] text-xs font-extrabold text-[#1E293B]">
+                  🔒 Tanpa Batas Suara • Jumlah Suara Dirahasiakan
+                </div>
               </div>
 
               <div className="space-y-1.5">
