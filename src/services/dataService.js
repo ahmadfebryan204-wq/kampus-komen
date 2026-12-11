@@ -398,15 +398,16 @@ export const EPISODE_2_PRESET = {
 
 export const INITIAL_MADING_NOTES = [];
 export const INITIAL_LIVE_ACTIVITIES = [];
+export const DEFAULT_EPISODE_DURATION_MINUTES = 4320; // 3 Hari (72 Jam)
 
 /**
  * Menghitung sisa detik dari timestamp absolut `endsAt` (ISO string).
  * Tidak pernah mereset waktu saat reload atau pindah ke halaman `/admin`.
  */
 export function computeRemainingSeconds(endsAt) {
-  if (!endsAt) return 24 * 3600;
+  if (!endsAt) return DEFAULT_EPISODE_DURATION_MINUTES * 60;
   const targetMs = new Date(endsAt).getTime();
-  if (!Number.isFinite(targetMs)) return 24 * 3600;
+  if (!Number.isFinite(targetMs)) return DEFAULT_EPISODE_DURATION_MINUTES * 60;
   return Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
 }
 
@@ -475,10 +476,106 @@ export function normalizeEpisodeRow(row) {
     initialTotalVotes: 0,
     isCompleted: Boolean(row.is_completed),
     isActive: Boolean(row.is_active),
+    durationMinutes: Math.max(
+      1,
+      Number(row.duration_minutes ?? DEFAULT_EPISODE_DURATION_MINUTES)
+    ),
     endsAt: row.ends_at || null,
     options,
     facultyScores: normalizeFacultyScores(row.faculty_scores),
   };
+}
+
+export function normalizePublishedResultRow(row) {
+  if (!row) return null;
+  const publishedIso = row.published_at || row.updated_at || null;
+  return {
+    episodeId: row.episode_id,
+    episodeNumber: Number(row.episode_number ?? 1),
+    pillLabel:
+      row.pill_label || `HASIL RESMI EPISODE ${row.episode_number ?? 1}`,
+    title: row.title || '',
+    crisisBuildingId: row.crisis_building_id || 'gkb',
+    totalVotes: Math.max(0, Number(row.total_votes ?? 0)),
+    targetVotes: Math.max(100, Number(row.target_votes ?? 5000)),
+    winnerOption: row.winner_option || {},
+    options: Array.isArray(row.options) ? row.options : [],
+    topFaculty: row.top_faculty || {},
+    facultyScores: normalizeFacultyScores(row.faculty_scores),
+    pinnedNotes: Array.isArray(row.pinned_notes) ? row.pinned_notes : [],
+    tiktokUrl: row.tiktok_url || 'https://www.tiktok.com/@kampuskomen',
+    youtubeUrl: row.youtube_url || 'https://www.youtube.com/@kampuskomen',
+    isPublished: Boolean(row.is_published),
+    publishedAt: publishedIso,
+    publishedAtLabel: publishedIso
+      ? new Intl.DateTimeFormat('id-ID', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(publishedIso))
+      : 'Baru saja',
+  };
+}
+
+export function buildLocalPublishedResultSnapshot(
+  episode,
+  facultyScores = INITIAL_FACULTY_SCORES,
+  madingList = []
+) {
+  const optSum = (episode.options || []).reduce(
+    (s, o) => s + Number(o.votes || 0),
+    0
+  );
+  const enrichedOptions = (episode.options || []).map((o) => ({
+    ...o,
+    votes: Number(o.votes || 0),
+    pct:
+      optSum > 0
+        ? Math.round((Number(o.votes || 0) / optSum) * 1000) / 10
+        : 0,
+  }));
+  const winnerOption =
+    [...enrichedOptions].sort((a, b) => b.votes - a.votes)[0] || {};
+
+  const facScored = FACULTIES.map((f) => ({
+    id: f.id,
+    name: f.name,
+    icon: f.icon,
+    color: f.color,
+    score: Number(facultyScores?.[f.id] ?? 0),
+  })).sort((a, b) => b.score - a.score);
+  const facSum = facScored.reduce((s, f) => s + f.score, 0);
+  const topFacRaw = facScored[0] || FACULTIES[0];
+  const topFaculty = {
+    ...topFacRaw,
+    pct: facSum > 0 ? Math.round((topFacRaw.score / facSum) * 1000) / 10 : 0,
+  };
+
+  const pinnedNotes = [...madingList]
+    .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.likes - a.likes)
+    .slice(0, 3);
+
+  const nowIso = new Date().toISOString();
+  return normalizePublishedResultRow({
+    episode_id: episode.id,
+    episode_number: episode.number,
+    pill_label: `HASIL RESMI EPISODE ${episode.number}`,
+    title: episode.title,
+    crisis_building_id: episode.crisisBuildingId,
+    total_votes: episode.totalVotes,
+    target_votes: episode.targetVotes,
+    winner_option: winnerOption,
+    options: enrichedOptions,
+    top_faculty: topFaculty,
+    faculty_scores: facultyScores,
+    pinned_notes: pinnedNotes,
+    tiktok_url: episode.tiktokUrl,
+    youtube_url: episode.youtubeUrl,
+    is_published: true,
+    published_at: nowIso,
+  });
 }
 
 export function normalizeStudentRow(row) {
@@ -662,11 +759,16 @@ export const dataService = {
         if (parsed && parsed.version === 3 && parsed.activeEpisode) {
           const ensuredEndsAt =
             parsed.activeEpisode.endsAt ||
-            new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+            new Date(
+              Date.now() + DEFAULT_EPISODE_DURATION_MINUTES * 60 * 1000
+            ).toISOString();
           return {
             ...parsed,
             activeEpisode: {
               ...parsed.activeEpisode,
+              durationMinutes:
+                parsed.activeEpisode.durationMinutes ||
+                DEFAULT_EPISODE_DURATION_MINUTES,
               endsAt: ensuredEndsAt,
             },
             buildings: buildBuildingsForEpisode(parsed.activeEpisode),
@@ -677,6 +779,9 @@ export const dataService = {
             remoteCitizens: Array.isArray(parsed.remoteCitizens)
               ? parsed.remoteCitizens
               : [],
+            publishedResults: Array.isArray(parsed.publishedResults)
+              ? parsed.publishedResults
+              : [],
           };
         }
       }
@@ -684,8 +789,14 @@ export const dataService = {
       console.warn('[dataService] Failed to load state:', err);
     }
 
-    const defaultEndsAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
-    const initialEp = { ...EPISODE_1_SEED, endsAt: defaultEndsAt };
+    const defaultEndsAt = new Date(
+      Date.now() + DEFAULT_EPISODE_DURATION_MINUTES * 60 * 1000
+    ).toISOString();
+    const initialEp = {
+      ...EPISODE_1_SEED,
+      durationMinutes: DEFAULT_EPISODE_DURATION_MINUTES,
+      endsAt: defaultEndsAt,
+    };
 
     const fresh = {
       version: 3,
@@ -696,6 +807,7 @@ export const dataService = {
       madingList: INITIAL_MADING_NOTES,
       liveActivities: INITIAL_LIVE_ACTIVITIES,
       remoteCitizens: [],
+      publishedResults: [],
       facultyScores: INITIAL_FACULTY_SCORES,
       totalRegistered: 0,
     };
@@ -756,45 +868,56 @@ export const dataService = {
     const activeEpisode = normalizeEpisodeRow(epRows[0]);
     const likedMap = this.loadLikedNotes();
 
-    // 2. Fetch student profile, device vote, active cycle mading notes, live ticker & recent citizens in parallel
-    const [studentRes, voteRes, madingRes, activityRes, citizensRes, countRes] =
-      await Promise.all([
-        supabase
-          .from('students')
-          .select('*')
-          .eq('device_id', deviceId)
-          .maybeSingle(),
-        supabase
-          .from('votes')
-          .select('*')
-          .eq('episode_id', activeEpisode.id)
-          .eq('cycle_id', activeEpisode.cycleId)
-          .eq('device_id', deviceId)
-          .maybeSingle(),
-        supabase
-          .from('mading_notes')
-          .select('*')
-          .eq('episode_id', activeEpisode.id)
-          .eq('cycle_id', activeEpisode.cycleId)
-          .eq('is_deleted', false)
-          .order('created_at', { ascending: false })
-          .limit(100),
-        supabase
-          .from('live_activities')
-          .select('*')
-          .eq('episode_id', activeEpisode.id)
-          .eq('cycle_id', activeEpisode.cycleId)
-          .order('created_at', { ascending: false })
-          .limit(18),
-        supabase
-          .from('students')
-          .select('*')
-          .order('updated_at', { ascending: false })
-          .limit(20),
-        supabase
-          .from('students')
-          .select('device_id', { count: 'exact', head: true }),
-      ]);
+    // 2. Fetch student profile, device vote, active cycle mading notes, live ticker, published results & recent citizens in parallel
+    const [
+      studentRes,
+      voteRes,
+      madingRes,
+      activityRes,
+      citizensRes,
+      countRes,
+      publishedRes,
+    ] = await Promise.all([
+      supabase
+        .from('students')
+        .select('*')
+        .eq('device_id', deviceId)
+        .maybeSingle(),
+      supabase
+        .from('votes')
+        .select('*')
+        .eq('episode_id', activeEpisode.id)
+        .eq('cycle_id', activeEpisode.cycleId)
+        .eq('device_id', deviceId)
+        .maybeSingle(),
+      supabase
+        .from('mading_notes')
+        .select('*')
+        .eq('episode_id', activeEpisode.id)
+        .eq('cycle_id', activeEpisode.cycleId)
+        .eq('is_deleted', false)
+        .order('created_at', { ascending: false })
+        .limit(100),
+      supabase
+        .from('live_activities')
+        .select('*')
+        .eq('episode_id', activeEpisode.id)
+        .eq('cycle_id', activeEpisode.cycleId)
+        .order('created_at', { ascending: false })
+        .limit(18),
+      supabase
+        .from('students')
+        .select('*')
+        .order('updated_at', { ascending: false })
+        .limit(20),
+      supabase
+        .from('students')
+        .select('device_id', { count: 'exact', head: true }),
+      supabase
+        .from('published_results')
+        .select('*')
+        .order('episode_number', { ascending: false }),
+    ]);
 
     let syncedStudent = studentRes.data
       ? normalizeStudentRow(studentRes.data)
@@ -845,6 +968,10 @@ export const dataService = {
       deviceId
     );
 
+    const publishedResults = Array.isArray(publishedRes.data)
+      ? publishedRes.data.map(normalizePublishedResultRow).filter(Boolean)
+      : [];
+
     return {
       activeEpisode,
       buildings: buildBuildingsForEpisode(activeEpisode),
@@ -854,6 +981,7 @@ export const dataService = {
       madingList,
       liveActivities,
       remoteCitizens,
+      publishedResults,
       totalRegistered:
         typeof countRes.count === 'number'
           ? countRes.count
@@ -992,7 +1120,7 @@ export const dataService = {
     return normalizeEpisodeRow(data);
   },
 
-  async adminResetRemoteTimer({ adminPin, episodeId, hours = 24 }) {
+  async adminResetRemoteTimer({ adminPin, episodeId, hours = 72 }) {
     if (!supabase) return null;
     const { data, error } = await supabase.rpc('admin_reset_episode_timer', {
       p_admin_pin: adminPin,
@@ -1001,6 +1129,81 @@ export const dataService = {
     });
     if (error) throw error;
     return normalizeEpisodeRow(data);
+  },
+
+  async adminSetRemoteTimer({
+    adminPin,
+    episodeId,
+    minutes = null,
+    exactEndsAt = null,
+  }) {
+    if (!supabase) return null;
+    const { data, error } = await supabase.rpc('admin_set_episode_timer', {
+      p_admin_pin: adminPin,
+      p_episode_id: episodeId,
+      p_minutes: minutes,
+      p_exact_ends_at: exactEndsAt,
+    });
+    if (error) throw error;
+    return normalizeEpisodeRow(data);
+  },
+
+  async adminAdvanceAndPublishRemoteEpisode({
+    adminPin,
+    targetEpisodeNumber,
+    publishPrevious = true,
+    durationMinutes = DEFAULT_EPISODE_DURATION_MINUTES,
+  }) {
+    if (!supabase) return null;
+    const { data, error } = await supabase.rpc(
+      'admin_advance_and_publish_episode',
+      {
+        p_admin_pin: adminPin,
+        p_target_episode_number: targetEpisodeNumber,
+        p_publish_previous: publishPrevious,
+        p_duration_minutes: durationMinutes,
+      }
+    );
+    if (error) throw error;
+    return {
+      episode: normalizeEpisodeRow(data?.episode),
+      publishedResult: normalizePublishedResultRow(data?.published_result),
+    };
+  },
+
+  async adminPublishCurrentEpisodeResult({ adminPin, episodeId }) {
+    if (!supabase) return null;
+    const { data, error } = await supabase.rpc(
+      'admin_publish_current_episode_result',
+      {
+        p_admin_pin: adminPin,
+        p_episode_id: episodeId,
+      }
+    );
+    if (error) throw error;
+    return normalizePublishedResultRow(data);
+  },
+
+  async adminManagePublishedResult({
+    adminPin,
+    episodeId,
+    isPublished,
+    tiktokUrl = null,
+    youtubeUrl = null,
+  }) {
+    if (!supabase) return null;
+    const { data, error } = await supabase.rpc(
+      'admin_manage_published_result',
+      {
+        p_admin_pin: adminPin,
+        p_episode_id: episodeId,
+        p_is_published: isPublished,
+        p_tiktok_url: tiktokUrl,
+        p_youtube_url: youtubeUrl,
+      }
+    );
+    if (error) throw error;
+    return normalizePublishedResultRow(data);
   },
 
   async adminSetRemoteShowcaseComplete({

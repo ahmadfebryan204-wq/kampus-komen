@@ -12,6 +12,7 @@ import {
   Move,
   Sparkles,
   Crosshair,
+  Trophy,
 } from 'lucide-react';
 import { ONLINE_CITIZENS, FACULTIES } from '../services/dataService';
 import { useCampus } from '../context/CampusContext';
@@ -28,6 +29,7 @@ export default function MapPage() {
   const {
     buildings,
     activeEpisode,
+    publicPublishedResults,
     userKtm,
     remoteCitizens,
     selectedBuildingId,
@@ -288,6 +290,37 @@ export default function MapPage() {
           </div>
         </div>
       </section>
+
+      {/* Published Previous Episode Result Notice Banner */}
+      {Array.isArray(publicPublishedResults) &&
+        publicPublishedResults.length > 0 && (
+          <div className="comic-card p-3 sm:p-3.5 bg-gradient-to-r from-[#FEF08A] via-[#FFFDF5] to-[#ECFDF5] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-[#1E293B] text-[#FACC15] border-2 border-[#1E293B] flex items-center justify-center shrink-0">
+                <Trophy className="w-4 h-4" strokeWidth={2.6} />
+              </span>
+              <div className="min-w-0">
+                <span className="block text-[10px] font-black uppercase text-[#065F46]">
+                  HASIL RESMI EPISODE {publicPublishedResults[0].episodeNumber}{' '}
+                  DIPUBLIKASIKAN!
+                </span>
+                <p className="font-display font-bold text-xs sm:text-sm text-[#1E293B] truncate">
+                  Pemenang: Opsi{' '}
+                  {publicPublishedResults[0].winnerOption?.code || 'A'} —{' '}
+                  {publicPublishedResults[0].winnerOption?.title}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('mission')}
+              className="comic-btn bg-white hover:bg-[#FEF9C3] text-[#1E293B] px-3.5 py-2 text-xs font-black shrink-0"
+            >
+              <span>Lihat Hasil Resmi</span>
+              <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.8} />
+            </button>
+          </div>
+        )}
 
       {/* Tap-to-Focus Quick Pills */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">

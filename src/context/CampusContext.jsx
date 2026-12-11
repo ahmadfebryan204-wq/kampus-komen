@@ -11,6 +11,7 @@ import confetti from 'canvas-confetti';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import {
   dataService,
+  DEFAULT_EPISODE_DURATION_MINUTES,
   EPISODE_1_SEED,
   EPISODE_2_PRESET,
   FACULTIES,
@@ -18,12 +19,14 @@ import {
   INITIAL_FACULTY_SCORES,
   INITIAL_LIVE_ACTIVITIES,
   buildBuildingsForEpisode,
+  buildLocalPublishedResultSnapshot,
   computeRemainingSeconds,
   getStudentRank,
   mapStudentsToCitizens,
   normalizeActivityRow,
   normalizeEpisodeRow,
   normalizeMadingRow,
+  normalizePublishedResultRow,
 } from '../services/dataService';
 
 const CampusContext = createContext(null);
@@ -51,13 +54,15 @@ function loadSessionAdminPin() {
 
 function formatCountdown(totalSec) {
   const safe = Math.max(0, Math.floor(totalSec));
-  const hours = Math.floor(safe / 3600);
+  const days = Math.floor(safe / 86400);
+  const hours = Math.floor((safe % 86400) / 3600);
   const mins = Math.floor((safe % 3600) / 60);
   const secs = safe % 60;
-  return `${String(hours).padStart(2, '0')}j ${String(mins).padStart(
+  const clock = `${String(hours).padStart(2, '0')}j ${String(mins).padStart(
     2,
     '0'
   )}m ${String(secs).padStart(2, '0')}d`;
+  return days > 0 ? `${days} Hari ${clock}` : clock;
 }
 
 function fireConfettiBurst(big = false) {
@@ -222,6 +227,7 @@ export function CampusProvider({ children }) {
         userVotes: snapshot.userVotes,
         madingList: snapshot.madingList,
         remoteCitizens: snapshot.remoteCitizens,
+        publishedResults: snapshot.publishedResults || [],
         totalRegistered: snapshot.totalRegistered,
       }));
       setLiveActivities(snapshot.liveActivities);
@@ -375,6 +381,39 @@ export function CampusProvider({ children }) {
                 typeof count === 'number' ? count : prev.totalRegistered,
             }));
           } catch {}
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'published_results' },
+        (payload) => {
+          if (!mounted) return;
+          if (payload.eventType === 'DELETE') {
+            const oldId = payload.old?.episode_id;
+            if (!oldId) return;
+            setPersisted((prev) => ({
+              ...prev,
+              publishedResults: (prev.publishedResults || []).filter(
+                (r) => r.episodeId !== oldId
+              ),
+            }));
+            return;
+          }
+          const incoming = normalizePublishedResultRow(payload.new);
+          if (!incoming) return;
+          setPersisted((prev) => {
+            const list = prev.publishedResults || [];
+            const exists = list.some(
+              (r) => r.episodeId === incoming.episodeId
+            );
+            const nextList = exists
+              ? list.map((r) =>
+                  r.episodeId === incoming.episodeId ? incoming : r
+                )
+              : [incoming, ...list];
+            nextList.sort((a, b) => b.episodeNumber - a.episodeNumber);
+            return { ...prev, publishedResults: nextList };
+          });
         }
       )
       .subscribe();
@@ -1002,28 +1041,53 @@ export function CampusProvider({ children }) {
     [adminPinValue, persisted.activeEpisode, showToast]
   );
 
-  // Manual explicit 24h timer reset (ONLY runs if creator clicks the explicit timer reset button!)
-  const resetEpisodeTimer = useCallback(
-    async (hours = 24) => {
+  // Flexible Timer Control from Creator Studio (/admin) — default 3 Hari (72 Jam / 4320 menit)
+  const setEpisodeTimer = useCallback(
+    async ({ minutes = null, exactEndsAt = null, label = '' } = {}) => {
       const curEp = persisted.activeEpisode;
-      const nextEndsAt = new Date(
-        Date.now() + hours * 3600 * 1000
-      ).toISOString();
+      let targetEndsAtIso;
+      let safeMinutes = curEp.durationMinutes || DEFAULT_EPISODE_DURATION_MINUTES;
+
+      if (exactEndsAt) {
+        const parsedMs = new Date(exactEndsAt).getTime();
+        if (!Number.isFinite(parsedMs) || parsedMs <= Date.now() + 30_000) {
+          showToast(
+            'Pilih waktu penutupan minimal 1 menit ke depan dari sekarang!',
+            'warning'
+          );
+          return false;
+        }
+        targetEndsAtIso = new Date(parsedMs).toISOString();
+        safeMinutes = Math.max(
+          1,
+          Math.ceil((parsedMs - Date.now()) / 60_000)
+        );
+      } else {
+        safeMinutes = Math.max(
+          1,
+          Math.min(43200, Math.round(Number(minutes) || DEFAULT_EPISODE_DURATION_MINUTES))
+        );
+        targetEndsAtIso = new Date(
+          Date.now() + safeMinutes * 60 * 1000
+        ).toISOString();
+      }
 
       setPersisted((prev) => ({
         ...prev,
         activeEpisode: {
           ...prev.activeEpisode,
-          endsAt: nextEndsAt,
+          durationMinutes: safeMinutes,
+          endsAt: targetEndsAtIso,
         },
       }));
 
       if (isSupabaseConfigured && adminPinValue) {
         try {
-          const updated = await dataService.adminResetRemoteTimer({
+          const updated = await dataService.adminSetRemoteTimer({
             adminPin: adminPinValue,
             episodeId: curEp.id,
-            hours,
+            minutes: exactEndsAt ? null : safeMinutes,
+            exactEndsAt: exactEndsAt ? targetEndsAtIso : null,
           });
           if (updated) {
             setPersisted((prev) => ({
@@ -1032,13 +1096,32 @@ export function CampusProvider({ children }) {
             }));
           }
         } catch (err) {
-          console.error('[CampusContext] adminResetRemoteTimer error:', err);
+          console.error('[CampusContext] adminSetRemoteTimer error:', err);
+          showToast('Gagal memperbarui waktu timer di server!', 'warning');
+          return false;
         }
       }
 
-      showToast(`Waktu voting diatur ulang ke ${hours} jam penuh.`, 'info');
+      showToast(
+        label
+          ? `Waktu voting berhasil diatur ke ${label}!`
+          : 'Waktu hitung mundur episode berhasil diperbarui secara live!',
+        'success'
+      );
+      return true;
     },
     [adminPinValue, persisted.activeEpisode, showToast]
+  );
+
+  const resetEpisodeTimer = useCallback(
+    async (hours = 72) => {
+      const days = hours % 24 === 0 ? hours / 24 : null;
+      return setEpisodeTimer({
+        minutes: hours * 60,
+        label: days ? `${days} Hari (${hours} Jam)` : `${hours} Jam`,
+      });
+    },
+    [setEpisodeTimer]
   );
 
   // Add Mading note (synced across all devices!)
@@ -1274,56 +1357,252 @@ export function CampusProvider({ children }) {
     [adminPinValue]
   );
 
-  // Switch / Reset Episode Preset (resets episode votes to 0 & starts fresh 24h timer across all devices!)
-  const switchEpisodePreset = useCallback(
-    async (episodeNum) => {
-      const seed = episodeNum === 2 ? EPISODE_2_PRESET : EPISODE_1_SEED;
-      const freshEndsAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+  // Advance Episode + Auto-Publish Previous Episode Results OR Reset Current Trial Votes (Default 3 Hari!)
+  const advanceEpisodeAndPublish = useCallback(
+    async ({
+      targetEpisodeNumber,
+      publishPrevious = true,
+      durationMinutes = DEFAULT_EPISODE_DURATION_MINUTES,
+    }) => {
+      const seed =
+        targetEpisodeNumber === 2 ? EPISODE_2_PRESET : EPISODE_1_SEED;
+      const safeMins = Math.max(
+        1,
+        Number(durationMinutes) || DEFAULT_EPISODE_DURATION_MINUTES
+      );
+      const freshEndsAt = new Date(
+        Date.now() + safeMins * 60 * 1000
+      ).toISOString();
+
+      const localPublished = publishPrevious
+        ? buildLocalPublishedResultSnapshot(
+            persisted.activeEpisode,
+            persisted.facultyScores,
+            persisted.madingList
+          )
+        : null;
+
       const nextEp = {
         ...seed,
+        cycleId: (persisted.activeEpisode.cycleId || 1) + 1,
         totalVotes: 0,
         isCompleted: false,
+        durationMinutes: safeMins,
         endsAt: freshEndsAt,
         options: seed.options.map((o) => ({ ...o, votes: 0 })),
       };
 
-      setPersisted((prev) => ({
-        ...prev,
-        activeEpisode: nextEp,
-        buildings: buildBuildingsForEpisode(nextEp),
-        facultyScores: { ...INITIAL_FACULTY_SCORES },
-        userVotes: {},
-        madingList: [],
-      }));
+      setPersisted((prev) => {
+        let nextPublishedList = prev.publishedResults || [];
+        if (localPublished) {
+          const filtered = nextPublishedList.filter(
+            (r) => r.episodeId !== localPublished.episodeId
+          );
+          nextPublishedList = [localPublished, ...filtered].sort(
+            (a, b) => b.episodeNumber - a.episodeNumber
+          );
+        }
+        return {
+          ...prev,
+          activeEpisode: nextEp,
+          buildings: buildBuildingsForEpisode(nextEp),
+          facultyScores: { ...INITIAL_FACULTY_SCORES },
+          userVotes: {},
+          madingList: [],
+          publishedResults: nextPublishedList,
+        };
+      });
       setLiveActivities([]);
 
       if (isSupabaseConfigured && adminPinValue) {
         try {
-          const remoteEp = await dataService.adminSwitchRemoteEpisode({
+          const res = await dataService.adminAdvanceAndPublishRemoteEpisode({
             adminPin: adminPinValue,
-            episodeNumber: episodeNum,
+            targetEpisodeNumber,
+            publishPrevious,
+            durationMinutes: safeMins,
           });
-          if (remoteEp) {
+          if (res?.episode) {
+            setPersisted((prev) => {
+              let nextPublishedList = prev.publishedResults || [];
+              if (res.publishedResult) {
+                const filtered = nextPublishedList.filter(
+                  (r) => r.episodeId !== res.publishedResult.episodeId
+                );
+                nextPublishedList = [res.publishedResult, ...filtered].sort(
+                  (a, b) => b.episodeNumber - a.episodeNumber
+                );
+              }
+              return {
+                ...prev,
+                activeEpisode: res.episode,
+                buildings: buildBuildingsForEpisode(res.episode),
+                facultyScores: res.episode.facultyScores,
+                userVotes: {},
+                madingList: [],
+                publishedResults: nextPublishedList,
+              };
+            });
+          }
+        } catch (err) {
+          console.error(
+            '[CampusContext] adminAdvanceAndPublishRemoteEpisode:',
+            err
+          );
+          showToast('Gagal menyimpan perubahan episode ke server!', 'warning');
+          return false;
+        }
+      }
+
+      if (publishPrevious) {
+        fireConfettiBurst(true);
+        showToast(
+          `Hasil resmi dipublikasikan & ${seed.pillLabel} dimulai (0 suara, timer 3 hari)!`,
+          'success'
+        );
+      } else {
+        showToast(
+          `Voting ${seed.pillLabel} diulang bersih dari 0 suara & banner pemenang disembunyikan!`,
+          'success'
+        );
+      }
+      return true;
+    },
+    [
+      adminPinValue,
+      persisted.activeEpisode,
+      persisted.facultyScores,
+      persisted.madingList,
+      showToast,
+    ]
+  );
+
+  const switchEpisodePreset = useCallback(
+    async (episodeNum) => {
+      const curEp = persisted.activeEpisode;
+      const shouldAutoPublish =
+        episodeNum > curEp.number && (curEp.totalVotes || 0) > 0;
+      return advanceEpisodeAndPublish({
+        targetEpisodeNumber: episodeNum,
+        publishPrevious: shouldAutoPublish,
+        durationMinutes:
+          curEp.durationMinutes || DEFAULT_EPISODE_DURATION_MINUTES,
+      });
+    },
+    [advanceEpisodeAndPublish, persisted.activeEpisode]
+  );
+
+  const publishCurrentEpisodeResult = useCallback(async () => {
+    const curEp = persisted.activeEpisode;
+    const localSnapshot = buildLocalPublishedResultSnapshot(
+      curEp,
+      persisted.facultyScores,
+      persisted.madingList
+    );
+
+    setPersisted((prev) => {
+      const others = (prev.publishedResults || []).filter(
+        (r) => r.episodeId !== localSnapshot.episodeId
+      );
+      return {
+        ...prev,
+        publishedResults: [localSnapshot, ...others].sort(
+          (a, b) => b.episodeNumber - a.episodeNumber
+        ),
+      };
+    });
+
+    if (isSupabaseConfigured && adminPinValue) {
+      try {
+        const remote = await dataService.adminPublishCurrentEpisodeResult({
+          adminPin: adminPinValue,
+          episodeId: curEp.id,
+        });
+        if (remote) {
+          setPersisted((prev) => {
+            const others = (prev.publishedResults || []).filter(
+              (r) => r.episodeId !== remote.episodeId
+            );
+            return {
+              ...prev,
+              publishedResults: [remote, ...others].sort(
+                (a, b) => b.episodeNumber - a.episodeNumber
+              ),
+            };
+          });
+        }
+      } catch (err) {
+        console.error(
+          '[CampusContext] adminPublishCurrentEpisodeResult:',
+          err
+        );
+        showToast('Gagal mempublikasikan hasil ke server!', 'warning');
+        return false;
+      }
+    }
+
+    showToast(
+      `Hasil Resmi Episode ${curEp.number} berhasil dipublikasikan ke halaman web!`,
+      'success'
+    );
+    return true;
+  }, [
+    adminPinValue,
+    persisted.activeEpisode,
+    persisted.facultyScores,
+    persisted.madingList,
+    showToast,
+  ]);
+
+  const managePublishedResult = useCallback(
+    async ({ episodeId, isPublished, tiktokUrl, youtubeUrl }) => {
+      setPersisted((prev) => ({
+        ...prev,
+        publishedResults: (prev.publishedResults || []).map((r) =>
+          r.episodeId === episodeId
+            ? {
+                ...r,
+                isPublished:
+                  isPublished !== undefined ? isPublished : r.isPublished,
+                tiktokUrl: tiktokUrl !== undefined ? tiktokUrl : r.tiktokUrl,
+                youtubeUrl:
+                  youtubeUrl !== undefined ? youtubeUrl : r.youtubeUrl,
+              }
+            : r
+        ),
+      }));
+
+      if (isSupabaseConfigured && adminPinValue) {
+        try {
+          const updated = await dataService.adminManagePublishedResult({
+            adminPin: adminPinValue,
+            episodeId,
+            isPublished,
+            tiktokUrl,
+            youtubeUrl,
+          });
+          if (updated) {
             setPersisted((prev) => ({
               ...prev,
-              activeEpisode: remoteEp,
-              buildings: buildBuildingsForEpisode(remoteEp),
-              facultyScores: remoteEp.facultyScores,
-              userVotes: {},
-              madingList: [],
+              publishedResults: (prev.publishedResults || []).map((r) =>
+                r.episodeId === episodeId ? updated : r
+              ),
             }));
           }
         } catch (err) {
-          console.error('[CampusContext] adminSwitchRemoteEpisode:', err);
-          showToast('Gagal mengganti episode di server Supabase!', 'warning');
-          return;
+          console.error('[CampusContext] adminManagePublishedResult:', err);
+          showToast('Gagal memperbarui status publikasi hasil!', 'warning');
+          return false;
         }
       }
 
       showToast(
-        `${seed.pillLabel} aktif! Voting di-reset ke 0 suara & timer 24 jam baru dimulai.`,
+        isPublished === false
+          ? 'Publikasi hasil episode disembunyikan dari halaman publik.'
+          : 'Data publikasi hasil episode berhasil diperbarui!',
         'success'
       );
+      return true;
     },
     [adminPinValue, showToast]
   );
@@ -1350,6 +1629,14 @@ export function CampusProvider({ children }) {
     [countdownSeconds]
   );
 
+  const publicPublishedResults = useMemo(
+    () =>
+      (persisted.publishedResults || []).filter(
+        (r) => r && r.isPublished && r.episodeId !== persisted.activeEpisode.id
+      ),
+    [persisted.activeEpisode.id, persisted.publishedResults]
+  );
+
   const value = useMemo(
     () => ({
       // Domain data
@@ -1360,6 +1647,8 @@ export function CampusProvider({ children }) {
       userVotes: persisted.userVotes,
       madingList: persisted.madingList,
       remoteCitizens: persisted.remoteCitizens || [],
+      publishedResults: persisted.publishedResults || [],
+      publicPublishedResults,
       facultyScores: persisted.facultyScores,
       totalRegistered: persisted.totalRegistered,
       isRealtimeReady,
@@ -1398,7 +1687,11 @@ export function CampusProvider({ children }) {
       sendBooster,
       triggerMissionComplete,
       updateEpisodeConfig,
+      setEpisodeTimer,
       resetEpisodeTimer,
+      advanceEpisodeAndPublish,
+      publishCurrentEpisodeResult,
+      managePublishedResult,
       addMadingNote,
       toggleLikeMading,
       togglePinMading,
@@ -1408,6 +1701,7 @@ export function CampusProvider({ children }) {
     }),
     [
       persisted,
+      publicPublishedResults,
       isRealtimeReady,
       countdownSeconds,
       countdownFormatted,
@@ -1435,7 +1729,11 @@ export function CampusProvider({ children }) {
       sendBooster,
       triggerMissionComplete,
       updateEpisodeConfig,
+      setEpisodeTimer,
       resetEpisodeTimer,
+      advanceEpisodeAndPublish,
+      publishCurrentEpisodeResult,
+      managePublishedResult,
       addMadingNote,
       toggleLikeMading,
       togglePinMading,

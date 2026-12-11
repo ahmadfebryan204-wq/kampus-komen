@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useCampus } from '../context/CampusContext';
 import FacultyLeaderboard from '../components/FacultyLeaderboard';
+import PublishedResultsSection from '../components/PublishedResultsSection';
 
 const OPTION_ICONS = {
   Wrench,
@@ -115,6 +116,9 @@ export default function MissionPage() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      {/* === 0. PUBLIKASI HASIL RESMI EPISODE SEBELUMNYA (OTOMATIS TAMPIL SAAT EPISODE 2 DIMULAI) === */}
+      <PublishedResultsSection />
+
       {/* === 5. STATE SHOWCASE PEMENANG / MILESTONE > 5.000 SUARA === */}
       {activeEpisode.isCompleted && leadingOption ? (
         <motion.section
